@@ -91,8 +91,54 @@ def test_metadata_extraction_fallback(tmp_path):
     extractor = MetadataExtractor(str(tmp_path))
     record = extractor.extract()
 
+    assert record.name == "unknown"
     assert record.id == "urn:sourcelume:python:unknown:0.0.0"
+    assert record.identifier == "sourcelume://python/unknown"
     assert record.license == "https://spdx.org/licenses/Apache-2.0.html"
     assert len(record.creator) == 1
     assert record.creator[0].name == "Unknown Creator"
     assert len(record.custody_chain) == 1
+    assert record.custody_chain[0].action == "Build and package Python package unknown:0.0.0"
+
+    data = json.loads(record.to_json_ld())
+    assert data["name"] == "unknown"
+
+
+def test_metadata_extraction_dynamic_version_preserves_name(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        """
+[project]
+name = "dynamic-pkg"
+dynamic = ["version"]
+license = { text = "Apache-2.0" }
+"""
+    )
+
+    extractor = MetadataExtractor(str(tmp_path))
+    record = extractor.extract()
+
+    assert record.name == "dynamic-pkg"
+    assert record.version is None
+    assert record.identifier == "sourcelume://python/dynamic-pkg"
+    assert record.id == "urn:sourcelume:python:dynamic-pkg:0.0.0"
+    assert record.custody_chain[0].action == "Build and package Python package dynamic-pkg:0.0.0"
+
+
+def test_metadata_extraction_version_without_name(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        """
+[project]
+version = "2.1.0"
+"""
+    )
+
+    extractor = MetadataExtractor(str(tmp_path))
+    record = extractor.extract()
+
+    assert record.name == "unknown"
+    assert record.version == "2.1.0"
+    assert record.identifier == "sourcelume://python/unknown"
+    assert record.id == "urn:sourcelume:python:unknown:2.1.0"
+    assert record.custody_chain[0].action == "Build and package Python package unknown:2.1.0"
