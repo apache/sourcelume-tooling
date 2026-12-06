@@ -72,7 +72,7 @@ class MetadataExtractor:
             agent = f"urn:sourcelume:agent:{clean_agent}"
 
         pkg_name = record_data.get("name", "unknown")
-        pkg_version = record_data.get("version", "0.0.1")
+        pkg_version = record_data.get("version") or "0.0.0"
         action = f"Build and package Python package {pkg_name}:{pkg_version}"
 
         record_data["custody_chain"] = [
@@ -143,18 +143,24 @@ class MetadataExtractor:
             record_data["creator"] = creators
 
     def _apply_fallbacks(self, record_data: dict[str, Any]):
-        name = record_data.get("name")
-        version = record_data.get("version")
+        name = (record_data.get("name") or "").strip()
+        if not name:
+            name = "unknown"
+        record_data["name"] = name
 
-        if name and version:
-            slug_name = name.lower().replace(" ", "-")
-            record_data["identifier"] = f"sourcelume://python/{slug_name}"
-            record_data["id"] = f"urn:sourcelume:python:{slug_name}:{version}"
+        version = (record_data.get("version") or "").strip()
+        if version:
+            record_data["version"] = version
         else:
-            if not record_data.get("id"):
-                record_data["id"] = "urn:sourcelume:python:unknown:0.0.0"
-            if not record_data.get("identifier"):
-                record_data["identifier"] = "sourcelume://python/unknown"
+            record_data.pop("version", None)
+
+        slug_name = re.sub(r"\s+", "-", name.lower())
+        version_segment = version or "0.0.0"
+
+        if not record_data.get("identifier"):
+            record_data["identifier"] = f"sourcelume://python/{slug_name}"
+        if not record_data.get("id"):
+            record_data["id"] = f"urn:sourcelume:python:{slug_name}:{version_segment}"
 
         if not record_data.get("license"):
             record_data["license"] = to_spdx_iri(None)
