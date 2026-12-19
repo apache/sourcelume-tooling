@@ -18,6 +18,8 @@ package org.apache.sourcelume.tooling.maven.util;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Locale;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SpdxLicenseMapperTest {
@@ -72,5 +74,33 @@ class SpdxLicenseMapperTest {
             .isEqualTo("https://spdx.org/licenses/Apache-2.0.html");
         assertThat(SpdxLicenseMapper.toSpdxIri(""))
             .isEqualTo("https://spdx.org/licenses/Apache-2.0.html");
+    }
+
+    @Test
+    void shouldTrimWhitespaceAroundUrlsAndUris() {
+        assertThat(SpdxLicenseMapper.toSpdxIri("  https://example.org/custom-license  "))
+            .isEqualTo("https://example.org/custom-license");
+        assertThat(SpdxLicenseMapper.toSpdxIri("\n  http://spdx.org/licenses/MPL-2.0.html\t "))
+            .isEqualTo("https://spdx.org/licenses/MPL-2.0.html");
+        assertThat(SpdxLicenseMapper.toSpdxIri("  https://spdx.org/licenses/MPL-2.0.html  "))
+            .isEqualTo("https://spdx.org/licenses/MPL-2.0.html");
+        assertThat(SpdxLicenseMapper.toSpdxIri("  urn:isbn:0451450523  "))
+            .isEqualTo("urn:isbn:0451450523");
+    }
+
+    @Test
+    void shouldResolveAliasesIndependentlyOfDefaultLocale() {
+        Locale previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr"));
+            assertThat(SpdxLicenseMapper.toSpdxIri("The MIT License"))
+                .isEqualTo("https://spdx.org/licenses/MIT.html");
+            assertThat(SpdxLicenseMapper.toSpdxIri("THE MIT LICENSE"))
+                .isEqualTo("https://spdx.org/licenses/MIT.html");
+            assertThat(SpdxLicenseMapper.toSpdxIri("http://www.apache.org/licenses/LICENSE-2.0.txt"))
+                .isEqualTo("https://spdx.org/licenses/Apache-2.0.html");
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 }

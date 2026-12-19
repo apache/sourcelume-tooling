@@ -17,6 +17,7 @@
 package org.apache.sourcelume.tooling.maven.util;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -128,7 +129,7 @@ public final class SpdxLicenseMapper {
 
     private static void register(String canonicalIri, String... aliases) {
         for (String alias : aliases) {
-            CANONICAL_MAP.put(alias.trim().toLowerCase(), canonicalIri);
+            CANONICAL_MAP.put(alias.trim().toLowerCase(Locale.ROOT), canonicalIri);
         }
     }
 
@@ -143,23 +144,24 @@ public final class SpdxLicenseMapper {
             return "https://spdx.org/licenses/Apache-2.0.html";
         }
 
-        String normalized = licenseInput.trim().toLowerCase();
+        String trimmed = licenseInput.trim();
+        String normalized = trimmed.toLowerCase(Locale.ROOT);
         if (CANONICAL_MAP.containsKey(normalized)) {
             return CANONICAL_MAP.get(normalized);
         }
 
         // If it's already an SPDX URL format
-        if (licenseInput.startsWith("https://spdx.org/licenses/") || licenseInput.startsWith("http://spdx.org/licenses/")) {
-            return licenseInput.startsWith("http://") ? "https://" + licenseInput.substring(7) : licenseInput;
+        if (trimmed.startsWith("https://spdx.org/licenses/") || trimmed.startsWith("http://spdx.org/licenses/")) {
+            return trimmed.startsWith("http://") ? "https://" + trimmed.substring(7) : trimmed;
         }
 
         // If it starts with http:// or https:// or urn:, return as valid URI
-        if (licenseInput.startsWith("http://") || licenseInput.startsWith("https://") || licenseInput.startsWith("urn:")) {
-            return licenseInput;
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("urn:")) {
+            return trimmed;
         }
 
         // Default: construct standard SPDX IRI
-        String spdxId = licenseInput.trim().replaceAll("\\s+", "-");
+        String spdxId = trimmed.replaceAll("\\s+", "-");
         return "https://spdx.org/licenses/" + spdxId + ".html";
     }
 }
