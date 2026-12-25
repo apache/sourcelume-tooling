@@ -118,10 +118,14 @@ def validate(
 
     try:
         response = client.validate(record)
-        if response.is_success:
+        if response.validation_succeeded:
             typer.echo("✅ Validation successful!")
         else:
-            typer.echo(f"❌ Validation failed: {response.error_message}", err=True)
+            detail = response.error_message or (
+                f"Validation failed with HTTP {response.status_code}. Expected HTTP 200 with conforms=true. "
+                f"Registry response: {response.body or '(empty)'}"
+            )
+            typer.echo(f"❌ {detail}", err=True)
             raise typer.Exit(code=1)
     finally:
         client.close()
@@ -164,16 +168,20 @@ def publish(
             for line in response.validation_issues:
                 typer.echo(f"  - {line}", err=True)
             raise typer.Exit(code=1)
-        elif response.is_success:
+        elif response.publication_succeeded:
             typer.echo("✅ Publication successful!")
         elif response.is_conflict and allow_conflict:
             typer.echo(
                 f"⚠️ The registry refused the record (HTTP 409): {response.reason or response.body}. "
-                "Continuing as --allow-conflict is set."
+                "Continuing as --allow-conflict is set.",
+                err=True,
             )
-            typer.echo("✅ Publication successful!")
         else:
-            typer.echo(f"❌ Publication failed: {response.error_message}", err=True)
+            detail = response.error_message or (
+                f"HTTP {response.status_code}. Expected HTTP 200 or 201 with recordStatus=VALIDATED. "
+                f"Registry response: {response.body or '(empty)'}"
+            )
+            typer.echo(f"❌ Publication failed: {detail}", err=True)
             raise typer.Exit(code=1)
     finally:
         client.close()

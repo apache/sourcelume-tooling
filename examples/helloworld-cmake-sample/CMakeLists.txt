@@ -54,7 +54,6 @@ endif()
 
 # Enable Sourcelume Provenance Tooling
 sourcelume_enable(
-    REGISTRY_URL "http://localhost:8082"
     RECORD_ID "urn:sourcelume:cmake:org.apache.sourcelume.examples:sourcelume-helloworld-cmake-sample:1.0.0"
     DATASET_IDENTIFIER "sourcelume://datasets/sample-helloworld-cmake-corpus-v1"
     DATASET_NAME "Sourcelume Hello World C++ Example Dataset"

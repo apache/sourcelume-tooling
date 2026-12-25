@@ -137,6 +137,7 @@ cmake -DSOURCELUME_ACTION=generate \
 | `PASSWORD` | `SOURCELUME_REGISTRY_PASSWORD` | - | Registry password for HTTP Basic Auth. |
 | `TOKEN` | `SOURCELUME_REGISTRY_TOKEN` | - | Bearer token for authentication. |
 | `DRY_RUN` | `SOURCELUME_DRY_RUN` | `FALSE` | If true, logs payloads without sending to the registry. |
+| `ALLOW_CONFLICT` | `SOURCELUME_ALLOW_CONFLICT` | `FALSE` | Warn and continue on HTTP 409. The publish command reads the environment variable at runtime. |
 | `FAIL_ON_ERROR` | `SOURCELUME_FAIL_ON_ERROR` | `TRUE` | If true, failures abort the build. |
 | `OUTPUT_FILE` | `SOURCELUME_OUTPUT_FILE` | `${CMAKE_CURRENT_BINARY_DIR}/sourcelume/provenance-record.json` | Path to generated JSON-LD spec. |
 | `RECORD_ID` | `SOURCELUME_RECORD_ID` | `urn:sourcelume:cmake:${PROJECT_NAME}:${PROJECT_VERSION}` | Provenance Record ID. |

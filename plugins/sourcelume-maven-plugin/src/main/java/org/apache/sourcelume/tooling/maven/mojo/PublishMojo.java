@@ -66,7 +66,7 @@ public class PublishMojo extends AbstractSourcelumeMojo {
                 } else {
                     getLog().warn(errorMsg);
                 }
-            } else if (response.isSuccess()) {
+            } else if (response.isPublicationSuccessful()) {
                 getLog().info("Successfully published record to Sourcelume Registry! Status: " + response.getStatusCode());
                 if (!response.getBody().isBlank()) {
                     getLog().info("Registry response: " + response.getBody());
@@ -74,7 +74,9 @@ public class PublishMojo extends AbstractSourcelumeMojo {
             } else if (response.isConflict() && allowConflict) {
                 getLog().warn(response.getErrorMessage() + ". Continuing as allowConflict=true.");
             } else {
-                String errorMsg = "Failed to publish record to Sourcelume Registry (HTTP " + response.getStatusCode() + "): " + response.getBody();
+                String errorMsg = "Failed to publish record to Sourcelume Registry (HTTP " + response.getStatusCode() + "). "
+                    + (response.isSuccess() ? "Expected HTTP 200 or 201 with recordStatus=VALIDATED. " : "")
+                    + response.getBody();
                 if (failOnError) {
                     throw new MojoFailureException(errorMsg);
                 } else {

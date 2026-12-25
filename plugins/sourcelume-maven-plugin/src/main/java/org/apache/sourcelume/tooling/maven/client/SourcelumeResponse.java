@@ -16,8 +16,10 @@
  */
 package org.apache.sourcelume.tooling.maven.client;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.BooleanNode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,15 +29,18 @@ import java.util.List;
  */
 public class SourcelumeResponse {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+        .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private final int statusCode;
     private final String body;
+    private final JsonNode fields;
     private final String errorMessage;
 
     public SourcelumeResponse(int statusCode, String body, String errorMessage) {
         this.statusCode = statusCode;
         this.body = body != null ? body : "";
+        this.fields = parse(this.body);
         this.errorMessage = errorMessage;
     }
 
@@ -59,8 +64,17 @@ public class SourcelumeResponse {
         return errorMessage;
     }
 
+    /** HTTP success only. Use the operation's verdict to report success. */
     public boolean isSuccess() {
         return statusCode >= 200 && statusCode < 300;
+    }
+
+    public boolean isValidationSuccessful() {
+        return statusCode == 200 && fields != null && BooleanNode.TRUE.equals(fields.get("conforms"));
+    }
+
+    public boolean isPublicationSuccessful() {
+        return (statusCode == 200 || statusCode == 201) && "VALIDATED".equals(getRecordStatus());
     }
 
     public boolean isConflict() {
@@ -110,12 +124,7 @@ public class SourcelumeResponse {
     }
 
     private String textField(String name) {
-        JsonNode root = parse(body);
-        if (root == null || !root.isObject()) {
-            return null;
-        }
-        JsonNode field = root.get(name);
-        return field != null && field.isTextual() ? field.asText() : null;
+        return fields == null ? null : fields.path(name).textValue();
     }
 
     private static JsonNode parse(String text) {

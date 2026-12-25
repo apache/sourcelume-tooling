@@ -23,6 +23,8 @@ from .models import ProvenanceRecord
 
 
 class SourcelumeResponse:
+    """is_success describes HTTP only. Use the operation's verdict to report success."""
+
     def __init__(self, status_code: int, body: str = "", error_message: Optional[str] = None):
         self.status_code = status_code
         self.body = body or ""
@@ -34,6 +36,8 @@ class SourcelumeResponse:
         # The registry stores an invalid record as INCOMPLETE and still answers 2xx.
         self.record_status: Optional[str] = fields.get("recordStatus")
         self.is_incomplete = self.record_status == "INCOMPLETE"
+        self.validation_succeeded = status_code == 200 and fields.get("conforms") is True
+        self.publication_succeeded = status_code in (200, 201) and self.record_status == "VALIDATED"
         self.reason: Optional[str] = fields.get("reason")
         self.validation_issues = _issue_lines(fields.get("validationIssues"))
 

@@ -71,34 +71,30 @@ SOURCELUME_DRY_RUN=1 cmake --build build --target sourcelume_publish
 # Step 3: Attempt Live Validation with Local Sourcelume Registry
 echo -e "\n${BOLD}${BLUE}[Step 3/5] Attempting Live Validation with Local Sourcelume Registry...${RESET}"
 echo -e "Target URL: ${BOLD}${REGISTRY_URL}/records/validate${RESET}"
-if SOURCELUME_REGISTRY_URL="${REGISTRY_URL}" cmake --build build --target sourcelume_validate; then
-  echo -e "${GREEN}✓ Live schema and SHACL validation succeeded against local Sourcelume Registry!${RESET}"
-else
+SOURCELUME_REGISTRY_URL="${REGISTRY_URL}" cmake --build build --target sourcelume_validate || {
   VALIDATE_EXIT=$?
   echo -e "\n${YELLOW}Notice: Could not validate against local Sourcelume Registry (Exit code: ${VALIDATE_EXIT}).${RESET}"
   echo -e "Ensure Sourcelume Registry is running locally on ${REGISTRY_URL}:"
   echo -e "  cd ../sourcelume-registry && mvn -pl sourcelume-registry-distribution-postgres quarkus:dev"
-fi
+}
 
 # Step 4: Attempt Live Submission to Local Sourcelume Registry
 echo -e "\n${BOLD}${BLUE}[Step 4/5] Attempting Live Submission to Local Sourcelume Registry...${RESET}"
 echo -e "Target URL: ${BOLD}${REGISTRY_URL}/records${RESET}"
-if SOURCELUME_REGISTRY_URL="${REGISTRY_URL}" SOURCELUME_ALLOW_CONFLICT=1 cmake --build build --target sourcelume_publish; then
-  echo -e "${GREEN}✓ Successfully published sample provenance record to local Sourcelume Registry!${RESET}"
-else
+SOURCELUME_REGISTRY_URL="${REGISTRY_URL}" SOURCELUME_ALLOW_CONFLICT=1 cmake --build build --target sourcelume_publish || {
   PUBLISH_EXIT=$?
   echo -e "\n${YELLOW}Notice: Live submission attempt failed or registry unavailable (Exit code: ${PUBLISH_EXIT}).${RESET}"
-fi
+}
 
-# Step 5: Query Live Registry to Verify Ingestion
-echo -e "\n${BOLD}${BLUE}[Step 5/5] Querying Local Sourcelume Registry for Ingested Record...${RESET}"
+# Step 5: Look up the current record by ID
+echo -e "\n${BOLD}${BLUE}[Step 5/5] Looking up the current record by ID...${RESET}"
 RECORD_ID="urn:sourcelume:cmake:org.apache.sourcelume.examples:sourcelume-helloworld-cmake-sample:1.0.0"
 ENCODED_ID="urn%3Asourcelume%3Acmake%3Aorg.apache.sourcelume.examples%3Asourcelume-helloworld-cmake-sample%3A1.0.0"
 
 if command -v curl >/dev/null 2>&1; then
   RECORD_RESP=$(curl -s -f "${REGISTRY_URL}/records/${ENCODED_ID}" 2>/dev/null || true)
   if [ -n "${RECORD_RESP}" ]; then
-    echo -e "${GREEN}✓ Ingested record verified in registry at:${RESET} ${REGISTRY_URL}/records/${ENCODED_ID}"
+    echo -e "${BLUE}Current registry record at${RESET} ${REGISTRY_URL}/records/${ENCODED_ID}"
     echo -e "${YELLOW}---------------- Registry Record View ----------------${RESET}"
     if command -v jq >/dev/null 2>&1; then
       echo "${RECORD_RESP}" | jq .
@@ -112,5 +108,5 @@ if command -v curl >/dev/null 2>&1; then
 fi
 
 echo -e "\n${BOLD}${CYAN}========================================================================${RESET}"
-echo -e "${BOLD}${GREEN}   Simulation Run Finished Successfully!                               ${RESET}"
+echo -e "${BOLD}${CYAN}   Simulation Run Finished                                             ${RESET}"
 echo -e "${BOLD}${CYAN}========================================================================${RESET}"

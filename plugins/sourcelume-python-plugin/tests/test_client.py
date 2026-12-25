@@ -28,7 +28,7 @@ from sourcelume.models import ProvenanceRecord, CustodyChainEntry
 @respx.mock
 def test_validate_record_success():
     respx.post("http://localhost:8082/records/validate").mock(
-        return_value=httpx.Response(200, json={"valid": True})
+        return_value=httpx.Response(200, json={"conforms": True})
     )
 
     client = SourcelumeClient(registry_url="http://localhost:8082", token="test-token")
@@ -42,6 +42,7 @@ def test_validate_record_success():
 
     resp = client.validate(record)
     assert resp.is_success
+    assert resp.validation_succeeded
     assert resp.status_code == 200
     assert not resp.is_conflict
     assert not resp.is_validation_error
@@ -110,6 +111,7 @@ def test_publish_reports_an_incomplete_record():
 
     assert resp.is_success
     assert resp.is_incomplete
+    assert not resp.publication_succeeded
     assert resp.record_status == "INCOMPLETE"
     assert resp.validation_issues == ["/: required property 'license' not found"]
     client.close()
@@ -125,6 +127,7 @@ def test_publish_of_a_validated_record_is_not_incomplete():
     resp = client.publish('{"id": "urn:test"}')
 
     assert resp.is_success
+    assert resp.publication_succeeded
     assert not resp.is_incomplete
     assert resp.validation_issues == []
     client.close()
@@ -143,6 +146,7 @@ def test_publish_conflict_names_the_registry_reason():
     resp = client.publish('{"id": "urn:test"}')
 
     assert resp.is_conflict
+    assert not resp.publication_succeeded
     assert resp.reason == "The id belongs to a VALIDATED record"
     assert "The id belongs to a VALIDATED record" in resp.error_message
     client.close()
