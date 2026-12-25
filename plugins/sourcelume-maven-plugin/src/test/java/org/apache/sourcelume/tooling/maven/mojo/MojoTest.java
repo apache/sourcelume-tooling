@@ -98,6 +98,7 @@ class MojoTest {
         String content = Files.readString(outputFile.toPath());
         assertThat(content).contains("urn:sourcelume:maven:org.apache.sourcelume:test-artifact:0.1.0");
         assertThat(content).contains("sourcelume://maven/org.apache.sourcelume/test-artifact");
+        assertThat(content).doesNotContain("\"license\"", "\"licenseCategory\"");
     }
 
     @Test

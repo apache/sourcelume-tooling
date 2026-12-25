@@ -59,7 +59,7 @@ class ProvenanceRecord(BaseModel):
     version: Optional[str] = None
     license: Optional[str] = None
     license_scope: Optional[str] = Field(default=None, alias="licenseScope")
-    license_category: Optional[str] = Field(default="open-source", alias="licenseCategory")
+    license_category: Optional[str] = Field(default=None, alias="licenseCategory")
     license_note: Optional[str] = Field(default=None, alias="licenseNote")
     license_history: Optional[List[LicenseHistoryEntry]] = Field(default=None, alias="licenseHistory")
     creator: List[Creator] = Field(default_factory=list)

@@ -136,11 +136,11 @@ public final class SpdxLicenseMapper {
      * Resolves an SPDX IRI from a license name, URL, or identifier.
      *
      * @param licenseInput name, URL, or identifier from POM or user config
-     * @return canonical SPDX IRI or the input URL if already a valid URL
+     * @return canonical SPDX IRI, the supplied URL, or null for missing or blank input
      */
     public static String toSpdxIri(String licenseInput) {
         if (licenseInput == null || licenseInput.isBlank()) {
-            return "https://spdx.org/licenses/Apache-2.0.html";
+            return null;
         }
 
         String normalized = licenseInput.trim().toLowerCase();

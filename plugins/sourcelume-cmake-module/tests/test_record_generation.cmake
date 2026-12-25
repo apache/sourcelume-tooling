@@ -93,5 +93,19 @@ if(NOT CUSTODY_AGENT STREQUAL "https://sourcelume.apache.org/agents/cmake-module
     message(FATAL_ERROR "custody agent mismatch: ${CUSTODY_AGENT}")
 endif()
 
+# Missing license metadata must not turn into a claim in the written JSON.
+sourcelume_generate(PROJECT_NAME "no-license" VERSION "1.0" OUTPUT_FILE "${OUT_FILE}")
+file(READ "${OUT_FILE}" DRAFT)
+string(JSON DRAFT_NAME GET "${DRAFT}" "name")
+if(NOT DRAFT_NAME STREQUAL "no-license")
+    message(FATAL_ERROR "Unexpected draft: ${DRAFT}")
+endif()
+foreach(FIELD IN ITEMS license licenseCategory)
+    string(JSON VALUE ERROR_VARIABLE ERROR TYPE "${DRAFT}" "${FIELD}")
+    if(NOT ERROR)
+        message(FATAL_ERROR "Unexpected ${FIELD} in draft: ${DRAFT}")
+    endif()
+endforeach()
+
 file(REMOVE_RECURSE "${TEST_TMP_DIR}")
 message(STATUS "Provenance record generation assertions passed!")

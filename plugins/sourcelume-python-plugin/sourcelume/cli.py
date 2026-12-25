@@ -88,7 +88,10 @@ def generate(
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(record.to_json_ld())
 
-    typer.echo(f"Successfully generated: {output_path}")
+    if record.license is None:
+        typer.echo(f"Draft written to {output_path}. Supply a license before validation.", err=True)
+    else:
+        typer.echo(f"Successfully generated: {output_path}")
 
 
 @app.command()

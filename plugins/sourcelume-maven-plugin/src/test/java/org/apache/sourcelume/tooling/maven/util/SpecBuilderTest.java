@@ -89,6 +89,23 @@ class SpecBuilderTest {
     }
 
     @Test
+    void shouldKeepAnExplicitCategoryWithoutInventingALicense() {
+        MavenProject project = new MavenProject();
+        project.setGroupId("com.example");
+        License blank = new License();
+        blank.setName(" ");
+        project.setLicenses(List.of(blank));
+
+        ProvenanceRecord record = new SpecBuilder()
+            .withProject(project)
+            .withLicenseCategory("agreement-supplied")
+            .build();
+
+        assertThat(record.getLicense()).isNull();
+        assertThat(record.getLicenseCategory()).isEqualTo("agreement-supplied");
+    }
+
+    @Test
     void shouldHonorExplicitOverrides() {
         MavenProject project = new MavenProject();
         project.setGroupId("com.example");
