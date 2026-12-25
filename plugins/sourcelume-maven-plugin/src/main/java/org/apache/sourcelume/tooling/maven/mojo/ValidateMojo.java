@@ -50,10 +50,12 @@ public class ValidateMojo extends AbstractSourcelumeMojo {
 
         try {
             SourcelumeResponse response = client.validate(json);
-            if (response.isSuccess()) {
+            if (response.isValidationSuccessful()) {
                 getLog().info("Validation succeeded: " + response.getBody());
             } else {
-                String errorMsg = "Registry validation failed (HTTP " + response.getStatusCode() + "): " + response.getBody();
+                String errorMsg = "Registry validation failed (HTTP " + response.getStatusCode() + "). "
+                    + (response.isSuccess() ? "Expected HTTP 200 with conforms=true. " : "")
+                    + response.getBody();
                 if (failOnError) {
                     throw new MojoFailureException(errorMsg);
                 } else {

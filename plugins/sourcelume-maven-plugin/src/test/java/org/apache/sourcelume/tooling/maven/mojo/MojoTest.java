@@ -24,6 +24,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.File;
 import java.io.OutputStream;
@@ -55,26 +57,22 @@ class MojoTest {
         lastRequestBody.set(null);
 
         server = HttpServer.create(new InetSocketAddress(0), 0);
-        server.createContext("/records/validate", exchange -> {
-            lastRequestBody.set(exchange.getRequestBody().readAllBytes());
-            byte[] response = "{\"valid\":true}".getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, response.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(response);
-            }
-        });
-        server.createContext("/records", exchange -> {
-            lastRequestBody.set(exchange.getRequestBody().readAllBytes());
-            byte[] response = "{\"status\":\"created\",\"id\":\"urn:test\"}".getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(201, response.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(response);
-            }
-        });
+        serve("/records/validate", 200, "{\"conforms\":true}");
+        serve("/records", 201, "{\"recordStatus\":\"VALIDATED\",\"qualifiedName\":\"urn:test\"}");
         server.start();
         serverUrl = "http://localhost:" + server.getAddress().getPort();
+    }
+
+    private void serve(String path, int status, String body) {
+        server.createContext(path, exchange -> {
+            lastRequestBody.set(exchange.getRequestBody().readAllBytes());
+            byte[] response = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, response.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(response);
+            }
+        });
     }
 
     @AfterEach
@@ -108,9 +106,39 @@ class MojoTest {
         mojo.setProject(project);
         mojo.setOutputFile(outputFile);
         mojo.setRegistryUrl(serverUrl);
+        mojo.setFailOnError(true);
 
         mojo.execute();
         assertThat(outputFile).exists();
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+        validate, 200, {"conforms":false}
+        validate, 200, {"conforms":"true"}
+        validate, 200, {"conforms":1}
+        validate, 200, {"conforms":true} garbage
+        validate, 200, {}
+        validate, 201, {"conforms":true}
+        validate, 422, {"conforms":true}
+        publish,  200, {"recordStatus":"PENDING"}
+        publish,  201, {}
+        publish,  201, not JSON
+        publish,  201, {"recordStatus":"VALIDATED"}{}
+        publish,  202, {"recordStatus":"VALIDATED"}
+        publish,  409, {"recordStatus":"VALIDATED"}
+        """)
+    void requiresRegistryConfirmation(String goal, int status, String body) {
+        serve("/test", status, body);
+        AbstractSourcelumeMojo mojo = goal.equals("validate") ? new ValidateMojo() : new PublishMojo();
+        mojo.setProject(project);
+        mojo.setOutputFile(tempDir.resolve("target/sourcelume/provenance-record.json").toFile());
+        mojo.setRegistryUrl(serverUrl + "/test");
+        mojo.setFailOnError(true);
+
+        assertThatThrownBy(mojo::execute)
+            .isInstanceOf(MojoFailureException.class)
+            .hasMessageContaining("HTTP " + status);
     }
 
     @Test
@@ -137,6 +165,7 @@ class MojoTest {
         mojo.setRegistryUrl(serverUrl);
         mojo.setUsername("user");
         mojo.setPassword("pass");
+        mojo.setFailOnError(true);
 
         mojo.execute();
         assertThat(outputFile).exists();
@@ -166,16 +195,8 @@ class MojoTest {
     }
 
     private void serveIncomplete() {
-        server.createContext("/incomplete", exchange -> {
-            byte[] response = ("{\"recordStatus\":\"INCOMPLETE\",\"validationIssues\":"
-                + "\"[{\\\"path\\\":\\\"/\\\",\\\"message\\\":\\\"required property 'license' not found\\\"}]\"}")
-                .getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(201, response.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(response);
-            }
-        });
+        serve("/incomplete", 201, "{\"recordStatus\":\"INCOMPLETE\",\"validationIssues\":"
+            + "\"[{\\\"path\\\":\\\"/\\\",\\\"message\\\":\\\"required property 'license' not found\\\"}]\"}");
     }
 
     private PublishMojo publishTo(String registryUrl) {
@@ -188,14 +209,7 @@ class MojoTest {
 
     @Test
     void testPublishMojoFailureWhenServerReturnsError() throws Exception {
-        server.createContext("/records-error", exchange -> {
-            byte[] response = "{\"error\":\"invalid\"}".getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(500, response.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(response);
-            }
-        });
+        serve("/records-error", 500, "{\"error\":\"invalid\"}");
 
         File outputFile = tempDir.resolve("target/sourcelume/provenance-record.json").toFile();
 

@@ -34,8 +34,9 @@ file(WRITE "${RECORD_FILE}" "{\n  \"type\": \"ProvenanceRecord\"\n}\n")
 
 # The fake curl writes each argument on its own line and answers 200.
 set(ARGS_FILE "${TEST_TMP_DIR}/curl-args.txt")
+set(RESPONSE_FILE "${TEST_TMP_DIR}/response.json")
 set(FAKE_CURL "${TEST_TMP_DIR}/curl.sh")
-file(WRITE "${FAKE_CURL}" "#!/bin/sh\nprintf '%s\\n' \"$@\" > '${ARGS_FILE}'\nprintf '{}\\n200'\n")
+file(WRITE "${FAKE_CURL}" "#!/bin/sh\nprintf '%s\\n' \"$@\" > '${ARGS_FILE}'\ncat '${RESPONSE_FILE}'\nprintf '\\n200'\n")
 file(CHMOD "${FAKE_CURL}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
 set(CURL_EXECUTABLE "${FAKE_CURL}")
 
@@ -57,10 +58,12 @@ function(assert_sends_file_binary WHAT)
     endforeach()
 endfunction()
 
+file(WRITE "${RESPONSE_FILE}" [=[{"conforms":true}]=])
 sourcelume_validate(REGISTRY_URL "http://localhost:8082" RECORD_FILE "${RECORD_FILE}")
 assert_sends_file_binary("validate")
 
 file(REMOVE "${ARGS_FILE}")
+file(WRITE "${RESPONSE_FILE}" [=[{"recordStatus":"VALIDATED"}]=])
 sourcelume_publish(REGISTRY_URL "http://localhost:8082" RECORD_FILE "${RECORD_FILE}")
 assert_sends_file_binary("publish")
 

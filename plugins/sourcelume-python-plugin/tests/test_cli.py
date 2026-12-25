@@ -19,6 +19,7 @@
 
 import json
 
+import pytest
 from typer.testing import CliRunner
 import respx
 import httpx
@@ -81,7 +82,7 @@ license = { text = "Apache-2.0" }
 
     # Mock validation endpoint
     respx.post("http://localhost:8082/records/validate").mock(
-        return_value=httpx.Response(200, json={"valid": True})
+        return_value=httpx.Response(200, json={"conforms": True})
     )
 
     val_result = runner.invoke(app, ["validate", str(tmp_path), "--registry-url", "http://localhost:8082"])
@@ -104,7 +105,7 @@ license = { text = "Apache-2.0" }
     runner.invoke(app, ["generate", str(tmp_path)])
 
     respx.post("http://localhost:8082/records").mock(
-        return_value=httpx.Response(201, json={"status": "created", "id": "urn:test"})
+        return_value=httpx.Response(201, json={"recordStatus": "VALIDATED", "qualifiedName": "urn:test"})
     )
 
     pub_result = runner.invoke(app, ["publish", str(tmp_path), "--registry-url", "http://localhost:8082"])
@@ -135,17 +136,49 @@ license = { text = "Apache-2.0" }
     assert pub_result_fail.exit_code == 1
     assert "Publication failed" in (pub_result_fail.stdout + pub_result_fail.stderr)
 
-    # With allow-conflict -> success
+    # Allowing the conflict only makes it non-fatal.
     pub_result_ok = runner.invoke(app, ["publish", str(tmp_path), "--registry-url", "http://localhost:8082", "--allow-conflict"])
     assert pub_result_ok.exit_code == 0
-    assert "Publication successful!" in (pub_result_ok.stdout + pub_result_ok.stderr)
+    assert "HTTP 409" in pub_result_ok.output
+    assert "Publication successful!" not in pub_result_ok.output
+
+
+@pytest.mark.parametrize(
+    "command, status, body",
+    [
+        ("validate", 200, '{"conforms":false}'),
+        ("validate", 200, '{"conforms":"true"}'),
+        ("validate", 200, '{"conforms":1}'),
+        ("validate", 200, '{"conforms":true} garbage'),
+        ("validate", 200, '{}'),
+        ("validate", 201, '{"conforms":true}'),
+        ("validate", 422, '{"conforms":true}'),
+        ("publish", 200, '{"recordStatus":"PENDING"}'),
+        ("publish", 201, '{}'),
+        ("publish", 201, 'not JSON'),
+        ("publish", 201, '{"recordStatus":"VALIDATED"}{}'),
+        ("publish", 202, '{"recordStatus":"VALIDATED"}'),
+        ("publish", 204, ''),
+    ],
+)
+@respx.mock
+def test_cli_requires_registry_confirmation(tmp_path, command, status, body):
+    (tmp_path / "provenance-record.json").write_text(json.dumps(TRAINING_RECORD))
+    endpoint = "/records/validate" if command == "validate" else "/records"
+    respx.post("http://localhost:8082" + endpoint).mock(return_value=httpx.Response(status, text=body))
+
+    result = runner.invoke(app, [command, str(tmp_path), "--registry-url", "http://localhost:8082"])
+
+    assert result.exit_code == 1
+    assert f"HTTP {status}" in result.output
+    assert "successful!" not in result.output
 
 
 @respx.mock
 def test_cli_validate_passes_model_records_through_untouched(tmp_path):
     (tmp_path / "provenance-record.json").write_text(json.dumps(TRAINING_RECORD))
     route = respx.post("http://localhost:8082/records/validate").mock(
-        return_value=httpx.Response(200, json={"valid": True})
+        return_value=httpx.Response(200, json={"conforms": True})
     )
 
     result = runner.invoke(app, ["validate", str(tmp_path), "--registry-url", "http://localhost:8082"])
@@ -160,7 +193,7 @@ def test_cli_validate_passes_model_records_through_untouched(tmp_path):
 def test_cli_publish_passes_model_records_through_untouched(tmp_path):
     (tmp_path / "provenance-record.json").write_text(json.dumps(TRAINING_RECORD))
     route = respx.post("http://localhost:8082/records").mock(
-        return_value=httpx.Response(201, json={"recordStatus": "VALIDATED"})
+        return_value=httpx.Response(200, json={"recordStatus": "VALIDATED"})
     )
 
     result = runner.invoke(app, ["publish", str(tmp_path), "--registry-url", "http://localhost:8082"])
@@ -242,7 +275,7 @@ DATASET_RECORD_BYTES = (
 def test_cli_validate_sends_dataset_records_byte_for_byte(tmp_path):
     (tmp_path / "provenance-record.json").write_bytes(DATASET_RECORD_BYTES)
     route = respx.post("http://localhost:8082/records/validate").mock(
-        return_value=httpx.Response(200, json={"valid": True})
+        return_value=httpx.Response(200, json={"conforms": True})
     )
 
     result = runner.invoke(app, ["validate", str(tmp_path), "--registry-url", "http://localhost:8082"])
@@ -293,7 +326,7 @@ def test_cli_rejects_a_record_that_is_not_plain_utf8_before_sending(tmp_path):
 def test_cli_validate_and_publish_fail_cleanly_when_record_is_a_directory(tmp_path):
     (tmp_path / "provenance-record.json").mkdir()
     validate_route = respx.post("http://localhost:8082/records/validate").mock(
-        return_value=httpx.Response(200, json={"valid": True})
+        return_value=httpx.Response(200, json={"conforms": True})
     )
     publish_route = respx.post("http://localhost:8082/records").mock(
         return_value=httpx.Response(201, json={"recordStatus": "VALIDATED"})
@@ -312,7 +345,7 @@ def test_cli_validate_and_publish_fail_cleanly_when_record_is_a_directory(tmp_pa
 @respx.mock
 def test_cli_validate_and_publish_fail_cleanly_when_record_is_missing(tmp_path):
     validate_route = respx.post("http://localhost:8082/records/validate").mock(
-        return_value=httpx.Response(200, json={"valid": True})
+        return_value=httpx.Response(200, json={"conforms": True})
     )
     publish_route = respx.post("http://localhost:8082/records").mock(
         return_value=httpx.Response(201, json={"recordStatus": "VALIDATED"})

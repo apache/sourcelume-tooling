@@ -68,7 +68,7 @@ The following configuration options are supported via CLI flags:
 | `token` | `--token` | Bearer token for authentication. |
 | `username` | `--username` | Registry username for HTTP Basic Auth. |
 | `password` | `--password` | Registry password for HTTP Basic Auth. |
-| `allow_conflict`| `--allow-conflict`| If true, treats HTTP 409 (Conflict) as success. |
+| `allow_conflict`| `--allow-conflict`| Warn and exit with code 0 on HTTP 409. The existing record stays unchanged. |
 
 ---
 

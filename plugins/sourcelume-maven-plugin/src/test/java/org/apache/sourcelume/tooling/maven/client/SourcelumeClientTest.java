@@ -43,7 +43,7 @@ class SourcelumeClientTest {
             lastAuthHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
             lastRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
 
-            byte[] response = "{\"valid\":true}".getBytes(StandardCharsets.UTF_8);
+            byte[] response = "{\"conforms\":true}".getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, response.length);
             try (OutputStream os = exchange.getResponseBody()) {
@@ -72,7 +72,7 @@ class SourcelumeClientTest {
                         os.write(response);
                     }
                 } else {
-                    byte[] response = "{\"status\":\"created\",\"id\":\"urn:test:1\"}".getBytes(StandardCharsets.UTF_8);
+                    byte[] response = "{\"recordStatus\":\"VALIDATED\",\"qualifiedName\":\"urn:test:1\"}".getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().set("Content-Type", "application/json");
                     exchange.sendResponseHeaders(201, response.length);
                     try (OutputStream os = exchange.getResponseBody()) {
@@ -104,8 +104,9 @@ class SourcelumeClientTest {
         SourcelumeResponse response = client.validate("{\"type\":\"ProvenanceRecord\"}");
 
         assertThat(response.isSuccess()).isTrue();
+        assertThat(response.isValidationSuccessful()).isTrue();
         assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getBody()).contains("\"valid\":true");
+        assertThat(response.getBody()).contains("\"conforms\":true");
         assertThat(lastAuthHeader.get()).isEqualTo("Bearer secret-token-123");
         assertThat(lastRequestBody.get()).isEqualTo("{\"type\":\"ProvenanceRecord\"}");
     }
@@ -122,6 +123,7 @@ class SourcelumeClientTest {
         SourcelumeResponse response = client.publish("{\"type\":\"ProvenanceRecord\",\"name\":\"test\"}");
 
         assertThat(response.isSuccess()).isTrue();
+        assertThat(response.isPublicationSuccessful()).isTrue();
         assertThat(response.getStatusCode()).isEqualTo(201);
         assertThat(response.getBody()).contains("urn:test:1");
         assertThat(lastAuthHeader.get()).startsWith("Basic ");

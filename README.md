@@ -77,6 +77,25 @@ The `sourcelume-cmake-module` brings Sourcelume specification generation, valida
 
 ---
 
+## Registry outcomes
+
+Python, Maven and CMake check both the HTTP status and the registry's JSON response.
+
+| Operation | HTTP status | Required field |
+|---|---|---|
+| Validate | 200 | `"conforms": true` (boolean) |
+| Publish | 201 (new) or 200 (resubmitted) | `"recordStatus": "VALIDATED"` |
+
+If the registry stores a record as `INCOMPLETE`, fix the reported issues and resubmit
+the record under the same ID. A missing or unexpected verdict also fails the command by default.
+
+HTTP 409 leaves the existing record unchanged. Python's `--allow-conflict`, Maven's
+`sourcelume.allowConflict=true` and CMake's `ALLOW_CONFLICT` let a build continue
+with a warning. The same applies to other registry failures when Maven's
+`sourcelume.failOnError` or CMake's `FAIL_ON_ERROR` is false.
+
+---
+
 ## Building and Testing
 
 Prerequisites:

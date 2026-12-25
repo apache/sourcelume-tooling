@@ -30,13 +30,15 @@ class SourcelumeResponseTest {
 
         assertThat(response.isSuccess()).isTrue();
         assertThat(response.isIncomplete()).isTrue();
+        assertThat(response.isPublicationSuccessful()).isFalse();
         assertThat(response.getValidationIssues()).containsExactly("/: required property 'license' not found");
     }
 
     @Test
-    void testValidatedAnswerIsNotIncomplete() {
-        SourcelumeResponse response = SourcelumeResponse.success(201, "{\"recordStatus\":\"VALIDATED\"}");
+    void testValidatedResubmissionSucceeds() {
+        SourcelumeResponse response = SourcelumeResponse.success(200, "{\"recordStatus\":\"VALIDATED\"}");
 
+        assertThat(response.isPublicationSuccessful()).isTrue();
         assertThat(response.getRecordStatus()).isEqualTo("VALIDATED");
         assertThat(response.isIncomplete()).isFalse();
         assertThat(response.getValidationIssues()).isEmpty();
@@ -56,6 +58,7 @@ class SourcelumeResponseTest {
         SourcelumeResponse response = SourcelumeResponse.error(409,
             "{\"recordStatus\":\"VALIDATED\",\"reason\":\"The id belongs to a VALIDATED record\"}", null);
 
+        assertThat(response.isPublicationSuccessful()).isFalse();
         assertThat(response.getReason()).isEqualTo("The id belongs to a VALIDATED record");
     }
 }
