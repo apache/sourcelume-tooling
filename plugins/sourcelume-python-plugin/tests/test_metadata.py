@@ -63,6 +63,23 @@ authors = [
     assert data["license"] == "https://spdx.org/licenses/MIT.html"
 
 
+def test_license_classifier_skips_generic_categories(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nlicense = " "\n'
+        'classifiers = ["License :: OSI Approved", "License :: OSI Approved :: MIT License"]\n'
+    )
+    record = MetadataExtractor(str(tmp_path)).extract()
+    assert record.license == "https://spdx.org/licenses/MIT.html"
+
+
+def test_project_license_with_poetry_build_settings(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nlicense = "MIT"\n[tool.poetry]\npackages = []\n'
+    )
+    record = MetadataExtractor(str(tmp_path)).extract()
+    assert record.license == "https://spdx.org/licenses/MIT.html"
+
+
 def test_metadata_extraction_poetry(tmp_path):
     pyproject = tmp_path / "pyproject.toml"
     pyproject.write_text(
@@ -92,7 +109,8 @@ def test_metadata_extraction_fallback(tmp_path):
     record = extractor.extract()
 
     assert record.id == "urn:sourcelume:python:unknown:0.0.0"
-    assert record.license == "https://spdx.org/licenses/Apache-2.0.html"
+    assert record.license is None
+    assert record.license_category is None
     assert len(record.creator) == 1
     assert record.creator[0].name == "Unknown Creator"
     assert len(record.custody_chain) == 1

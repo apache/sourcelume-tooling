@@ -67,10 +67,9 @@ class SpdxLicenseMapperTest {
     }
 
     @Test
-    void shouldFallbackGracefullyForNullOrBlank() {
-        assertThat(SpdxLicenseMapper.toSpdxIri(null))
-            .isEqualTo("https://spdx.org/licenses/Apache-2.0.html");
-        assertThat(SpdxLicenseMapper.toSpdxIri(""))
-            .isEqualTo("https://spdx.org/licenses/Apache-2.0.html");
+    void shouldReturnNoIriForNullOrBlank() {
+        assertThat(SpdxLicenseMapper.toSpdxIri(null)).isNull();
+        assertThat(SpdxLicenseMapper.toSpdxIri("")).isNull();
+        assertThat(SpdxLicenseMapper.toSpdxIri(" \t ")).isNull();
     }
 }

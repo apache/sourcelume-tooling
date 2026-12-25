@@ -199,8 +199,6 @@ public class SpecBuilder {
                 ? pomLicense.getUrl()
                 : pomLicense.getName();
             record.setLicense(SpdxLicenseMapper.toSpdxIri(candidate));
-        } else {
-            record.setLicense("https://spdx.org/licenses/Apache-2.0.html");
         }
 
         // License qualifiers
@@ -209,7 +207,7 @@ public class SpecBuilder {
         }
         if (licenseCategory != null && !licenseCategory.isBlank()) {
             record.setLicenseCategory(licenseCategory);
-        } else {
+        } else if (record.getLicense() != null) {
             record.setLicenseCategory("open-source");
         }
         if (licenseNote != null && !licenseNote.isBlank()) {

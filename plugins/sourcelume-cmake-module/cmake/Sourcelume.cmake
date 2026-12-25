@@ -111,12 +111,12 @@ endfunction()
 # Utility: Map license input to canonical SPDX IRI
 # -----------------------------------------------------------------------------
 function(_sourcelume_to_spdx_iri INPUT_LIC OUTPUT_VAR)
-    if(NOT INPUT_LIC OR INPUT_LIC STREQUAL "")
-        set(${OUTPUT_VAR} "https://spdx.org/licenses/Apache-2.0.html" PARENT_SCOPE)
+    string(STRIP "${INPUT_LIC}" _LIC_CLEAN)
+    if(_LIC_CLEAN STREQUAL "")
+        set(${OUTPUT_VAR} "" PARENT_SCOPE)
         return()
     endif()
 
-    string(STRIP "${INPUT_LIC}" _LIC_CLEAN)
     string(TOLOWER "${_LIC_CLEAN}" _NORM)
 
     # Apache Licenses
@@ -312,13 +312,10 @@ function(sourcelume_generate)
     endif()
 
     # License
-    if(NOT SL_LICENSE)
-        set(SL_LICENSE "Apache-2.0")
-    endif()
     _sourcelume_to_spdx_iri("${SL_LICENSE}" SL_RESOLVED_LICENSE)
-
-    # License Category
-    if(NOT SL_LICENSE_CATEGORY)
+    if(NOT SL_RESOLVED_LICENSE)
+        message(WARNING "[Sourcelume] No license found. Set LICENSE before validation.")
+    elseif(NOT SL_LICENSE_CATEGORY)
         set(SL_LICENSE_CATEGORY "open-source")
     endif()
 
@@ -411,9 +408,13 @@ function(sourcelume_generate)
     string(APPEND RECORD_JSON "  \"type\": \"ProvenanceRecord\",\n")
     string(APPEND RECORD_JSON "  \"identifier\": \"${ESC_IDENTIFIER}\",\n")
     string(APPEND RECORD_JSON "  \"name\": \"${ESC_NAME}\",\n")
-    string(APPEND RECORD_JSON "  \"version\": \"${ESC_VERSION}\",\n")
-    string(APPEND RECORD_JSON "  \"license\": \"${ESC_LICENSE}\",\n")
-    string(APPEND RECORD_JSON "  \"licenseCategory\": \"${ESC_LICENSE_CAT}\"")
+    string(APPEND RECORD_JSON "  \"version\": \"${ESC_VERSION}\"")
+    if(SL_RESOLVED_LICENSE)
+        string(APPEND RECORD_JSON ",\n  \"license\": \"${ESC_LICENSE}\"")
+    endif()
+    if(SL_LICENSE_CATEGORY)
+        string(APPEND RECORD_JSON ",\n  \"licenseCategory\": \"${ESC_LICENSE_CAT}\"")
+    endif()
 
     if(SL_LICENSE_NOTE)
         _sourcelume_escape_json("${SL_LICENSE_NOTE}" ESC_LICENSE_NOTE)

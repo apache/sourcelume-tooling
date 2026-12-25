@@ -47,7 +47,11 @@ def test_direct_urls_and_uris():
     assert to_spdx_iri("urn:isbn:0451450523") == "urn:isbn:0451450523"
 
 
-def test_fallback_gracefully():
-    assert to_spdx_iri(None) == "https://spdx.org/licenses/Apache-2.0.html"
-    assert to_spdx_iri("") == "https://spdx.org/licenses/Apache-2.0.html"
+def test_missing_license_has_no_iri():
+    assert to_spdx_iri(None) is None
+    assert to_spdx_iri("") is None
+    assert to_spdx_iri(" \t ") is None
+
+
+def test_custom_identifier():
     assert to_spdx_iri("Custom-License-1.0") == "https://spdx.org/licenses/Custom-License-1.0.html"

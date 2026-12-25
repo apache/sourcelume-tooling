@@ -48,6 +48,7 @@ assert_spdx("ODbL-1.0" "https://spdx.org/licenses/ODbL-1.0.html")
 # Custom / URL
 assert_spdx("https://custom.org/license" "https://custom.org/license")
 assert_spdx("Custom-License-1.0" "https://spdx.org/licenses/Custom-License-1.0.html")
-assert_spdx("" "https://spdx.org/licenses/Apache-2.0.html")
+assert_spdx("" "")
+assert_spdx("   " "")
 
 message(STATUS "All SPDX mapping assertions passed!")

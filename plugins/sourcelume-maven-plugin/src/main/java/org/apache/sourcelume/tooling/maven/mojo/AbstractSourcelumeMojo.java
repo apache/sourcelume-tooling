@@ -285,7 +285,7 @@ public abstract class AbstractSourcelumeMojo extends AbstractMojo {
     }
 
     protected ProvenanceRecord buildRecord() {
-        return new SpecBuilder()
+        ProvenanceRecord record = new SpecBuilder()
             .withProject(project)
             .withId(recordId)
             .withIdentifier(datasetIdentifier)
@@ -302,6 +302,10 @@ public abstract class AbstractSourcelumeMojo extends AbstractMojo {
             .withCustodyAgent(custodyAgent)
             .withCustodyAction(custodyAction)
             .build();
+        if (record.getLicense() == null) {
+            getLog().warn("No license found. Set sourcelume.license or declare a license in the POM before validation.");
+        }
+        return record;
     }
 
     protected void writeOutputFile(String json) throws MojoExecutionException {

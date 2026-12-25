@@ -31,6 +31,16 @@ This repository provides native plugins and modules for various build ecosystems
 - **`sourcelume-gradle-plugin`** *(Roadmap - JVM / Gradle)*
 - **`sourcelume-hatch-plugin`** *(Roadmap - Python / Hatch)*
 
+### License metadata
+
+The Python, Maven and CMake generators warn and write a draft when they cannot
+resolve a license. The draft omits `license` and has no default `licenseCategory`.
+Registry validation requires a license. Supply it in `pyproject.toml`, in the POM
+or via `sourcelume.license`, or with CMake's `LICENSE` argument, then regenerate.
+For Python, a license file path or a broad classifier such as `License :: OSI Approved`
+alone does not identify a license. A recognized name such as `MIT License` under
+that classifier can be used when no license is specified.
+
 ---
 
 ## Sourcelume Python Plugin (`sourcelume-python-plugin`)

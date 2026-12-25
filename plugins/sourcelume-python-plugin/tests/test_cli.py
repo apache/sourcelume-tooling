@@ -19,6 +19,7 @@
 
 import json
 
+import pytest
 from typer.testing import CliRunner
 import respx
 import httpx
@@ -44,6 +45,27 @@ license = { text = "Apache-2.0" }
 
     record_file = tmp_path / "provenance-record.json"
     assert record_file.exists()
+
+
+@pytest.mark.parametrize("license_field", [
+    "",
+    'license = "   "',
+    'license = { file = "LICENSE" }',
+    'classifiers = ["License :: OSI Approved"]',
+    'classifiers = ["License :: Other/Proprietary License"]',
+    'classifiers = ["License :: Public Domain"]',
+])
+def test_generate_without_license_iri_writes_a_draft(tmp_path, license_field):
+    (tmp_path / "pyproject.toml").write_text(
+        f'[project]\nname = "example"\nversion = "1.0"\n{license_field}\n'
+    )
+    result = runner.invoke(app, ["generate", str(tmp_path)])
+
+    assert result.exit_code == 0
+    record = json.loads((tmp_path / "provenance-record.json").read_text())
+    assert "license" not in record
+    assert "licenseCategory" not in record
+    assert "Supply a license" in result.output
 
 
 TRAINING_RECORD = {

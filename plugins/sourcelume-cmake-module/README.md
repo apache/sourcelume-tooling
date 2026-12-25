@@ -142,8 +142,8 @@ cmake -DSOURCELUME_ACTION=generate \
 | `RECORD_ID` | `SOURCELUME_RECORD_ID` | `urn:sourcelume:cmake:${PROJECT_NAME}:${PROJECT_VERSION}` | Provenance Record ID. |
 | `DATASET_IDENTIFIER` | `SOURCELUME_DATASET_IDENTIFIER` | `sourcelume://cmake/${PROJECT_NAME}` | Persistent dataset identifier. |
 | `DATASET_NAME` | `SOURCELUME_DATASET_NAME` | `${PROJECT_DESCRIPTION}` / `${PROJECT_NAME}` | Dataset title or name. |
-| `LICENSE` | `SOURCELUME_LICENSE` | `Apache-2.0` | License name, URL, or SPDX IRI. |
-| `LICENSE_CATEGORY` | `SOURCELUME_LICENSE_CATEGORY` | `open-source` | License category. |
+| `LICENSE` | `SOURCELUME_LICENSE` | - | License name, URL, or SPDX IRI. A missing or blank license produces a draft that fails validation. |
+| `LICENSE_CATEGORY` | `SOURCELUME_LICENSE_CATEGORY` | `open-source` when a license is supplied | License category. |
 | `LICENSE_NOTE` | `SOURCELUME_LICENSE_NOTE` | - | Note or description regarding dataset licensing. |
 | `ORIGIN` | `SOURCELUME_ORIGIN` | Derived from git / `PROJECT_HOMEPAGE_URL` | Dataset or codebase origin URI. |
 

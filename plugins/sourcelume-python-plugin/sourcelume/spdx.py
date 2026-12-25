@@ -94,10 +94,10 @@ CANONICAL_MAP = {
 }
 
 
-def to_spdx_iri(license_input: Optional[str]) -> str:
-    """Resolves an SPDX IRI from a license name, URL, or identifier."""
+def to_spdx_iri(license_input: Optional[str]) -> Optional[str]:
+    """Resolve a license name, URL, or identifier, leaving missing licenses unset."""
     if not license_input or not license_input.strip():
-        return "https://spdx.org/licenses/Apache-2.0.html"
+        return None
 
     clean_lic = license_input.strip()
     normalized = clean_lic.lower()

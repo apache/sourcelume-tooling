@@ -22,7 +22,7 @@ import re
 from typing import Optional, Any
 import tomlkit
 from .models import ProvenanceRecord, Creator, CustodyChainEntry
-from .spdx import to_spdx_iri
+from .spdx import CANONICAL_MAP, to_spdx_iri
 
 
 class MetadataExtractor:
@@ -87,10 +87,8 @@ class MetadataExtractor:
 
     def _apply_toml_metadata(self, data: tomlkit.TOMLDocument, record_data: dict[str, Any]):
         # Extract core project metadata
-        project = data.get("tool", {}).get("poetry", {})
-        if not project:
-            # Try standard PEP 621
-            project = data.get("project", {})
+        pep621 = data.get("project", {})
+        project = data.get("tool", {}).get("poetry") or pep621
 
         if project.get("name"):
             record_data["name"] = project["name"]
@@ -98,8 +96,8 @@ class MetadataExtractor:
         if project.get("version"):
             record_data["version"] = project["version"]
 
-        # Handle license
-        license_info = project.get("license")
+        # A project may use Poetry for packaging but declare its license in [project].
+        license_info = project.get("license", pep621.get("license"))
         license_val = None
         if isinstance(license_info, dict):
             # PEP 621 / Poetry style: {text = "MIT", file = "LICENSE"}
@@ -107,16 +105,20 @@ class MetadataExtractor:
         elif isinstance(license_info, str):
             license_val = license_info
 
-        # Also check classifiers for license if not explicitly set
-        if not license_val and "classifiers" in project:
-            for classifier in project.get("classifiers", []):
-                if classifier.startswith("License ::"):
-                    parts = classifier.split("::")
-                    license_val = parts[-1].strip()
-                    break
+        license_iri = to_spdx_iri(license_val)
+        if not license_iri:
+            # Only a recognized name below a Trove category identifies a license.
+            # "License :: Public Domain" alone, for example, does not imply CC0.
+            for classifier in project.get("classifiers", pep621.get("classifiers", [])):
+                parts = classifier.split("::")
+                if len(parts) >= 3 and parts[0].strip() == "License":
+                    license_iri = CANONICAL_MAP.get(parts[-1].strip().lower())
+                    if license_iri:
+                        break
 
-        record_data["license"] = to_spdx_iri(license_val)
-        record_data["license_category"] = "open-source"
+        if license_iri:
+            record_data["license"] = license_iri
+            record_data["license_category"] = "open-source"
 
         # Handle authors/creators
         authors = project.get("authors", [])
@@ -155,12 +157,6 @@ class MetadataExtractor:
                 record_data["id"] = "urn:sourcelume:python:unknown:0.0.0"
             if not record_data.get("identifier"):
                 record_data["identifier"] = "sourcelume://python/unknown"
-
-        if not record_data.get("license"):
-            record_data["license"] = to_spdx_iri(None)
-
-        if not record_data.get("license_category"):
-            record_data["license_category"] = "open-source"
 
         if not record_data.get("creator"):
             record_data["creator"] = [Creator(name="Unknown Creator", role="originator")]
