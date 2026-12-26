@@ -108,9 +108,84 @@ def test_metadata_extraction_fallback(tmp_path):
     extractor = MetadataExtractor(str(tmp_path))
     record = extractor.extract()
 
-    assert record.id == "urn:sourcelume:python:unknown:0.0.0"
+    assert record.name is None
+    assert record.version is None
+    assert record.id is None
+    assert record.identifier is None
     assert record.license is None
     assert record.license_category is None
     assert len(record.creator) == 1
     assert record.creator[0].name == "Unknown Creator"
     assert len(record.custody_chain) == 1
+    assert record.custody_chain[0].action == "Build and package Python package"
+
+    data = json.loads(record.to_json_ld())
+    for field in ("id", "identifier", "name", "version", "license", "licenseCategory"):
+        assert field not in data
+
+
+def test_metadata_extraction_dynamic_version_leaves_id_unset(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        """
+[project]
+name = "dynamic-pkg"
+dynamic = ["version"]
+license = { text = "Apache-2.0" }
+"""
+    )
+
+    extractor = MetadataExtractor(str(tmp_path))
+    record = extractor.extract()
+
+    assert record.name == "dynamic-pkg"
+    assert record.version is None
+    assert record.identifier == "sourcelume://python/dynamic-pkg"
+    assert record.id is None
+    assert record.custody_chain[0].action == "Build and package Python package dynamic-pkg"
+
+    data = json.loads(record.to_json_ld())
+    assert data["name"] == "dynamic-pkg"
+    assert data["identifier"] == "sourcelume://python/dynamic-pkg"
+    assert "version" not in data
+    assert "id" not in data
+
+
+def test_metadata_extraction_version_without_name_leaves_id_and_identifier_unset(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        """
+[project]
+version = "2.1.0"
+license = { text = "MIT" }
+"""
+    )
+
+    extractor = MetadataExtractor(str(tmp_path))
+    record = extractor.extract()
+
+    assert record.name is None
+    assert record.version == "2.1.0"
+    assert record.identifier is None
+    assert record.id is None
+    assert record.custody_chain[0].action == "Build and package Python package"
+
+
+def test_metadata_extraction_blank_name_and_version_left_unset(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        """
+[project]
+name = "   "
+version = "  "
+license = "MIT"
+"""
+    )
+
+    extractor = MetadataExtractor(str(tmp_path))
+    record = extractor.extract()
+
+    assert record.name is None
+    assert record.version is None
+    assert record.identifier is None
+    assert record.id is None

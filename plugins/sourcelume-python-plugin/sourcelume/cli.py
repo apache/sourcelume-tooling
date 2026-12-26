@@ -70,6 +70,25 @@ def load_submission(record_path: Path) -> bytes:
             raise typer.Exit(code=1)
     return record_data
 
+def _missing_draft_fields(record: ProvenanceRecord) -> list[str]:
+    missing = []
+    if record.name is None:
+        missing.append("name")
+    if record.version is None:
+        missing.append("version")
+    if record.license is None:
+        missing.append("license")
+    return missing
+
+
+def _format_missing_fields(fields: list[str]) -> str:
+    if len(fields) == 1:
+        return f"a {fields[0]}"
+    if len(fields) == 2:
+        return f"{fields[0]} and {fields[1]}"
+    return f"{', '.join(fields[:-1])}, and {fields[-1]}"
+
+
 @app.command()
 def generate(
     project_dir: Path = typer.Argument(Path("."), help="Directory of the Python project"),
@@ -88,8 +107,12 @@ def generate(
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(record.to_json_ld())
 
-    if record.license is None:
-        typer.echo(f"Draft written to {output_path}. Supply a license before validation.", err=True)
+    missing = _missing_draft_fields(record)
+    if missing:
+        typer.echo(
+            f"Draft written to {output_path}. Supply {_format_missing_fields(missing)} before validation.",
+            err=True,
+        )
     else:
         typer.echo(f"Successfully generated: {output_path}")
 

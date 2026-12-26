@@ -63,7 +63,12 @@ class MetadataExtractor:
                 ).strip()
                 record_data["origin"] = origin
             except Exception:
-                record_data["origin"] = f"https://sourcelume.apache.org/python/{record_data.get('name', 'unknown')}"
+                pkg_name = record_data.get("name")
+                record_data["origin"] = (
+                    f"https://sourcelume.apache.org/python/{pkg_name}"
+                    if pkg_name
+                    else "https://sourcelume.apache.org/python"
+                )
 
         # Initialize custody chain with creation event
         agent = record_data.get("origin") or "https://sourcelume.apache.org/agents/python-plugin"
@@ -71,9 +76,14 @@ class MetadataExtractor:
             clean_agent = re.sub(r"[^a-zA-Z0-9.-]", "_", agent)
             agent = f"urn:sourcelume:agent:{clean_agent}"
 
-        pkg_name = record_data.get("name", "unknown")
-        pkg_version = record_data.get("version", "0.0.1")
-        action = f"Build and package Python package {pkg_name}:{pkg_version}"
+        pkg_name = record_data.get("name")
+        pkg_version = record_data.get("version")
+        if pkg_name and pkg_version:
+            action = f"Build and package Python package {pkg_name}:{pkg_version}"
+        elif pkg_name:
+            action = f"Build and package Python package {pkg_name}"
+        else:
+            action = "Build and package Python package"
 
         record_data["custody_chain"] = [
             CustodyChainEntry(
@@ -90,11 +100,12 @@ class MetadataExtractor:
         pep621 = data.get("project", {})
         project = data.get("tool", {}).get("poetry") or pep621
 
-        if project.get("name"):
-            record_data["name"] = project["name"]
-
-        if project.get("version"):
-            record_data["version"] = project["version"]
+        for key in ("name", "version"):
+            val = project.get(key)
+            if not (isinstance(val, str) and val.strip()):
+                val = pep621.get(key)
+            if isinstance(val, str) and val.strip():
+                record_data[key] = val.strip()
 
         # A project may use Poetry for packaging but declare its license in [project].
         license_info = project.get("license", pep621.get("license"))
@@ -145,18 +156,24 @@ class MetadataExtractor:
             record_data["creator"] = creators
 
     def _apply_fallbacks(self, record_data: dict[str, Any]):
-        name = record_data.get("name")
-        version = record_data.get("version")
-
-        if name and version:
-            slug_name = name.lower().replace(" ", "-")
-            record_data["identifier"] = f"sourcelume://python/{slug_name}"
-            record_data["id"] = f"urn:sourcelume:python:{slug_name}:{version}"
+        name = (record_data.get("name") or "").strip()
+        if name:
+            record_data["name"] = name
         else:
-            if not record_data.get("id"):
-                record_data["id"] = "urn:sourcelume:python:unknown:0.0.0"
+            record_data.pop("name", None)
+
+        version = (record_data.get("version") or "").strip()
+        if version:
+            record_data["version"] = version
+        else:
+            record_data.pop("version", None)
+
+        if name:
+            slug_name = re.sub(r"\s+", "-", name.lower())
             if not record_data.get("identifier"):
-                record_data["identifier"] = "sourcelume://python/unknown"
+                record_data["identifier"] = f"sourcelume://python/{slug_name}"
+            if version and not record_data.get("id"):
+                record_data["id"] = f"urn:sourcelume:python:{slug_name}:{version}"
 
         if not record_data.get("creator"):
             record_data["creator"] = [Creator(name="Unknown Creator", role="originator")]

@@ -68,6 +68,49 @@ def test_generate_without_license_iri_writes_a_draft(tmp_path, license_field):
     assert "Supply a license" in result.output
 
 
+def test_generate_with_dynamic_version_writes_a_draft(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "dynamic-pkg"\ndynamic = ["version"]\nlicense = { text = "Apache-2.0" }\n'
+    )
+    result = runner.invoke(app, ["generate", str(tmp_path)])
+
+    assert result.exit_code == 0
+    record = json.loads((tmp_path / "provenance-record.json").read_text())
+    assert record["name"] == "dynamic-pkg"
+    assert record["identifier"] == "sourcelume://python/dynamic-pkg"
+    assert "version" not in record
+    assert "id" not in record
+    assert "Draft written to" in result.output
+    assert "Supply a version before validation." in result.output
+
+
+def test_generate_without_name_writes_a_draft(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nversion = "1.0.0"\nlicense = { text = "Apache-2.0" }\n'
+    )
+    result = runner.invoke(app, ["generate", str(tmp_path)])
+
+    assert result.exit_code == 0
+    record = json.loads((tmp_path / "provenance-record.json").read_text())
+    assert record["version"] == "1.0.0"
+    assert "name" not in record
+    assert "id" not in record
+    assert "identifier" not in record
+    assert "Draft written to" in result.output
+    assert "Supply a name before validation." in result.output
+
+
+def test_generate_without_pyproject_writes_a_draft(tmp_path):
+    result = runner.invoke(app, ["generate", str(tmp_path)])
+
+    assert result.exit_code == 0
+    record = json.loads((tmp_path / "provenance-record.json").read_text())
+    for field in ("id", "identifier", "name", "version", "license", "licenseCategory"):
+        assert field not in record
+    assert "Draft written to" in result.output
+    assert "Supply name, version, and license before validation." in result.output
+
+
 TRAINING_RECORD = {
     "type": "TrainingProvenanceRecord",
     "name": "Tiny char-LM",
