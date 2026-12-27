@@ -31,7 +31,14 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.Arrays;
 
 /**
  * Base Mojo containing shared configuration parameters for Sourcelume goals.
@@ -261,32 +268,79 @@ public abstract class AbstractSourcelumeMojo extends AbstractMojo {
      * @throws MojoExecutionException on serialization or I/O failure
      */
     protected String resolveOrGenerateJson() throws MojoExecutionException {
-        if (recordFile != null) {
-            if (!recordFile.exists() || !recordFile.isFile()) {
-                throw new MojoExecutionException(
-                    "Configured recordFile does not exist or is not a file: " + recordFile.getAbsolutePath());
-            }
-            try {
-                getLog().info("Using existing Sourcelume record file: " + recordFile.getAbsolutePath());
-                return Files.readString(recordFile.toPath(), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new MojoExecutionException("Failed to read record file: " + recordFile, e);
-            }
+        if (recordFile == null) {
+            // Validate and publish must never inherit the generate goal's overwrite flag.
+            return generateJson(false);
+        }
+        if (!recordFile.isFile()) {
+            throw new MojoExecutionException(
+                "Configured recordFile does not exist or is not a file: " + recordFile.getAbsolutePath());
         }
 
-        ProvenanceRecord record = buildRecord();
+        getLog().info("Using existing Sourcelume record file: " + recordFile.getAbsolutePath());
         try {
-            String json = objectMapper.writeValueAsString(record);
-            writeOutputFile(json);
-            return json;
+            return Files.readString(recordFile.toPath(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new MojoExecutionException("Failed to serialize Sourcelume ProvenanceRecord", e);
+            throw new MojoExecutionException("Failed to read record file: " + recordFile, e);
         }
     }
 
-    protected ProvenanceRecord buildRecord() {
+    protected String generateJson(boolean overwrite) throws MojoExecutionException {
+        try {
+            if (outputFile == null) {
+                return buildRecordJson(null);
+            }
+
+            Path output = outputFile.toPath().toAbsolutePath();
+            boolean exists = Files.exists(output, LinkOption.NOFOLLOW_LINKS);
+            if (exists && !Files.isRegularFile(output, LinkOption.NOFOLLOW_LINKS)) {
+                throw new MojoExecutionException("Expected a regular output file at " + output);
+            }
+            if (exists && !overwrite) {
+                return reuseRecord(output);
+            }
+            if (exists && recordFile != null && Files.isSameFile(output, recordFile.toPath())) {
+                throw new MojoExecutionException("Cannot overwrite the configured recordFile: " + output);
+            }
+
+            String json = buildRecordJson(null);
+            writeOutputFile(output, json, overwrite);
+            getLog().info("Sourcelume record written to: " + output);
+            return json;
+        } catch (IOException e) {
+            throw new MojoExecutionException("Failed to generate Sourcelume record at " + outputFile, e);
+        }
+    }
+
+    private String reuseRecord(Path output) throws IOException, MojoExecutionException {
+        byte[] original = Files.readAllBytes(output);
+        String created;
+        try {
+            created = Instant.parse(objectMapper.readTree(original).path("created").asText("")).toString();
+        } catch (IOException | DateTimeParseException e) {
+            throw conflict(output);
+        }
+
+        // Replay only the creation time. Every byte must match the current project.
+        String json = buildRecordJson(created);
+        if (!Arrays.equals(original, json.getBytes(StandardCharsets.UTF_8))) {
+            throw conflict(output);
+        }
+        getLog().info("Sourcelume record unchanged: " + output);
+        return json;
+    }
+
+    private MojoExecutionException conflict(Path output) {
+        return new MojoExecutionException(output + " already exists. Set -Dsourcelume.recordFile=" + output
+            + " to validate or publish it, or run sourcelume:generate -Dsourcelume.overwrite=true to replace it.");
+    }
+
+    private String buildRecordJson(String timestamp) throws IOException {
         ProvenanceRecord record = new SpecBuilder()
             .withProject(project)
+            .withCreated(timestamp)
+            .withAdded(timestamp)
+            .withContentCreated(timestamp)
             .withId(recordId)
             .withIdentifier(datasetIdentifier)
             .withName(datasetName)
@@ -305,22 +359,21 @@ public abstract class AbstractSourcelumeMojo extends AbstractMojo {
         if (record.getLicense() == null) {
             getLog().warn("No license found. Set sourcelume.license or declare a license in the POM before validation.");
         }
-        return record;
+        return objectMapper.writeValueAsString(record);
     }
 
-    protected void writeOutputFile(String json) throws MojoExecutionException {
-        if (outputFile == null) {
+    private void writeOutputFile(Path output, String json, boolean overwrite) throws IOException {
+        Files.createDirectories(output.getParent());
+        if (!overwrite) {
+            Files.writeString(output, json, StandardOpenOption.CREATE_NEW);
             return;
         }
+        Path staged = Files.createTempFile(output.getParent(), ".sourcelume-", ".tmp");
         try {
-            File parent = outputFile.getParentFile();
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
-            }
-            Files.writeString(outputFile.toPath(), json);
-            getLog().info("Sourcelume record written to: " + outputFile.getAbsolutePath());
-        } catch (IOException e) {
-            throw new MojoExecutionException("Failed to write Sourcelume record to " + outputFile, e);
+            Files.writeString(staged, json);
+            Files.move(staged, output, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(staged);
         }
     }
 

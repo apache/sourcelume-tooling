@@ -30,7 +30,7 @@ class MetadataExtractor:
         self.project_dir = project_dir
         self.pyproject_path = os.path.join(project_dir, "pyproject.toml")
 
-    def extract(self) -> ProvenanceRecord:
+    def extract(self, *, created: Optional[str] = None) -> ProvenanceRecord:
         """Extracts metadata from pyproject.toml and returns a ProvenanceRecord."""
         record_data: dict[str, Any] = {}
 
@@ -47,7 +47,7 @@ class MetadataExtractor:
         self._apply_fallbacks(record_data)
 
         # Set timestamps (UTC ISO-8601 with Z)
-        now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        now_iso = created or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         record_data["added"] = now_iso
         record_data["content_created"] = now_iso
         record_data["created"] = now_iso

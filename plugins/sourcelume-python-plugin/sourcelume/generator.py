@@ -26,6 +26,6 @@ class SourcelumeGenerator:
         self.project_dir = project_dir
         self.extractor = MetadataExtractor(project_dir)
 
-    def generate(self) -> ProvenanceRecord:
-        """Orchestrates metadata extraction and record construction."""
-        return self.extractor.extract()
+    def generate(self, *, created: str | None = None) -> ProvenanceRecord:
+        """Generate a record, optionally replaying a previous build's creation time."""
+        return self.extractor.extract(created=created)

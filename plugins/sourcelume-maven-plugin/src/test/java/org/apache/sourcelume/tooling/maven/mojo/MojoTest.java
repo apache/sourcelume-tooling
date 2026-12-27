@@ -56,7 +56,7 @@ class MojoTest {
         project.setVersion("0.1.0");
         lastRequestBody.set(null);
 
-        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         serve("/records/validate", 200, "{\"conforms\":true}");
         serve("/records", 201, "{\"recordStatus\":\"VALIDATED\",\"qualifiedName\":\"urn:test\"}");
         server.start();
@@ -83,34 +83,79 @@ class MojoTest {
     }
 
     @Test
-    void testGenerateMojo() throws Exception {
-        File outputFile = tempDir.resolve("target/sourcelume/provenance-record.json").toFile();
-
+    void generateRequiresConsentToReplaceADraftAndPreservesOtherLinks() throws Exception {
+        Path output = tempDir.resolve("target/sourcelume/provenance-record.json");
         GenerateMojo mojo = new GenerateMojo();
         mojo.setProject(project);
-        mojo.setOutputFile(outputFile);
-
+        mojo.setOutputFile(output.toFile());
+        mojo.setFailOnError(true);
         mojo.execute();
 
-        assertThat(outputFile).exists();
-        String content = Files.readString(outputFile.toPath());
+        String content = Files.readString(output);
         assertThat(content).contains("urn:sourcelume:maven:org.apache.sourcelume:test-artifact:0.1.0");
         assertThat(content).contains("sourcelume://maven/org.apache.sourcelume/test-artifact");
         assertThat(content).doesNotContain("\"license\"", "\"licenseCategory\"");
+
+        Path draft = Files.createLink(tempDir.resolve("draft.json"), output);
+        mojo.setLicense("MIT");
+        assertThatThrownBy(mojo::execute).hasMessageContaining("sourcelume.overwrite");
+        assertThat(Files.readString(output)).isEqualTo(content);
+        mojo.overwrite = true;
+        mojo.execute();
+        assertThat(Files.readString(output)).contains("https://spdx.org/licenses/MIT.html");
+        assertThat(Files.readString(draft)).isEqualTo(content);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"validate,false", "publish,false", "publish,true"})
+    void refusesToReplaceOrSubmitAnUnrelatedOutput(String goal, boolean dryRun) throws Exception {
+        String original = "{\"type\":\"TrainingProvenanceRecord\",\"trainingData\":[{}]}\r\n";
+        Path output = Files.writeString(tempDir.resolve("provenance-record.json"), original);
+        AbstractSourcelumeMojo mojo = goal.equals("validate") ? new ValidateMojo() : new PublishMojo();
+        mojo.setProject(project);
+        mojo.setOutputFile(output.toFile());
+        mojo.setFailOnError(true);
+        mojo.setRegistryUrl(serverUrl);
+        mojo.setDryRun(dryRun);
+
+        assertThatThrownBy(mojo::execute)
+            .isInstanceOf(MojoExecutionException.class)
+            .hasMessageContaining("sourcelume.overwrite");
+        assertThat(Files.readString(output)).isEqualTo(original);
+        assertThat(lastRequestBody.get()).isNull();
     }
 
     @Test
-    void testValidateMojo() throws Exception {
-        File outputFile = tempDir.resolve("target/sourcelume/provenance-record.json").toFile();
+    void publishUsesTheValidatedBytesAndStopsAfterAnEdit() throws Exception {
+        Path output = tempDir.resolve("target/sourcelume/provenance-record.json");
+        Files.createDirectories(output.getParent());
+        Files.writeString(output, "draft");
+        GenerateMojo generate = new GenerateMojo();
+        generate.setProject(project);
+        generate.setOutputFile(output.toFile());
+        generate.setFailOnError(true);
+        generate.overwrite = true;
+        generate.execute();
+        byte[] original = Files.readAllBytes(output);
 
-        ValidateMojo mojo = new ValidateMojo();
-        mojo.setProject(project);
-        mojo.setOutputFile(outputFile);
-        mojo.setRegistryUrl(serverUrl);
-        mojo.setFailOnError(true);
+        ValidateMojo validate = new ValidateMojo();
+        validate.setProject(project);
+        validate.setOutputFile(output.toFile());
+        validate.setRegistryUrl(serverUrl);
+        validate.setFailOnError(true);
+        validate.execute();
+        assertThat(lastRequestBody.getAndSet(null)).isEqualTo(original);
 
-        mojo.execute();
-        assertThat(outputFile).exists();
+        PublishMojo publish = publishTo(serverUrl);
+        publish.execute();
+        assertThat(lastRequestBody.getAndSet(null)).isEqualTo(original);
+        assertThat(Files.readAllBytes(output)).isEqualTo(original);
+
+        String edited = Files.readString(output) + "\r\n";
+        Files.writeString(output, edited);
+        assertThatThrownBy(publish::execute).hasMessageContaining("sourcelume.recordFile");
+        assertThat(lastRequestBody.get()).isNull();
+        assertThat(Files.readString(output)).isEqualTo(edited);
     }
 
     @ParameterizedTest

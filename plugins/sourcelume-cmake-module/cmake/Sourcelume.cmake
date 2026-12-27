@@ -255,6 +255,48 @@ function(_sourcelume_to_spdx_iri INPUT_LIC OUTPUT_VAR)
     set(${OUTPUT_VAR} "https://spdx.org/licenses/${_SPDX_ID}.html" PARENT_SCOPE)
 endfunction()
 
+# Replace directory entries, never truncate a linked record or helper script.
+function(_sourcelume_write_file path content)
+    string(RANDOM LENGTH 16 _suffix)
+    set(_staged "${path}.${_suffix}.tmp")
+    if(CMAKE_HOST_UNIX AND NOT "NO_REPLACE" IN_LIST ARGN)
+        # Helper scripts can contain credentials. Restrict access before writing
+        # any content, including when replacing a private record.
+        file(WRITE "${_staged}" "")
+        file(CHMOD "${_staged}" PERMISSIONS OWNER_READ OWNER_WRITE)
+    endif()
+    file(WRITE "${_staged}" "${content}")
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.21")
+        file(RENAME "${_staged}" "${path}" RESULT _result ${ARGN})
+    elseif("NO_REPLACE" IN_LIST ARGN AND CMAKE_HOST_UNIX)
+        # CMake 3.19/3.20 lack NO_REPLACE and file(CREATE_LINK) clobbers existing files.
+        execute_process(COMMAND ln "${_staged}" "${path}"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" RESULT_VARIABLE _result)
+    elseif("NO_REPLACE" IN_LIST ARGN AND (EXISTS "${path}" OR IS_SYMLINK "${path}"))
+        set(_result "Output already exists")
+    else()
+        file(RENAME "${_staged}" "${path}")
+        return()
+    endif()
+    file(REMOVE "${_staged}")
+    if(NOT _result STREQUAL "0")
+        message(FATAL_ERROR "[Sourcelume] Cannot write ${path}: ${_result}")
+    endif()
+endfunction()
+
+# Resolve once so file(), if(EXISTS) and curl all use the same record, even
+# when cmake -S is invoked from outside the project.
+function(_sourcelume_record_path variable base)
+    set(path "${${variable}}")
+    if("${path}" STREQUAL "")
+        set(${variable} "${CMAKE_CURRENT_BINARY_DIR}/sourcelume/provenance-record.json" PARENT_SCOPE)
+        return()
+    endif()
+    if(NOT IS_ABSOLUTE "${path}")
+        set(${variable} "${base}/${path}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 # -----------------------------------------------------------------------------
 # Core Function: Generate Sourcelume Provenance Record JSON
 # -----------------------------------------------------------------------------
@@ -306,13 +348,15 @@ function(sourcelume_generate)
         endif()
     endif()
 
-    # Output File
-    if(NOT SL_OUTPUT_FILE)
-        if(CMAKE_CURRENT_BINARY_DIR)
-            set(SL_OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/sourcelume/provenance-record.json")
-        else()
-            set(SL_OUTPUT_FILE "${CMAKE_BINARY_DIR}/sourcelume/provenance-record.json")
-        endif()
+    _sourcelume_record_path(SL_OUTPUT_FILE "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(IS_SYMLINK "${SL_OUTPUT_FILE}" OR IS_DIRECTORY "${SL_OUTPUT_FILE}")
+        message(FATAL_ERROR "[Sourcelume] Expected a regular output file at ${SL_OUTPUT_FILE}")
+    endif()
+    set(_no_replace NO_REPLACE)
+    # This script also runs as a prerequisite of validate and publish.
+    # Only an explicit CMake variable may authorize replacement.
+    if(SOURCELUME_OVERWRITE)
+        set(_no_replace "")
     endif()
 
     # Record ID
@@ -343,9 +387,16 @@ function(sourcelume_generate)
     endif()
 
     # Timestamps (ISO-8601 UTC)
+    # Replay the previous build time only for a byte-for-byte comparison.
+    if(_no_replace AND NOT SL_CREATED AND EXISTS "${SL_OUTPUT_FILE}")
+        file(READ "${SL_OUTPUT_FILE}" _PREVIOUS)
+        string(JSON _CREATED ERROR_VARIABLE _ERR GET "${_PREVIOUS}" created)
+        if(NOT _ERR AND _CREATED MATCHES "^[0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+Z$")
+            set(SL_CREATED "${_CREATED}")
+        endif()
+    endif()
     if(NOT SL_CREATED)
-        string(TIMESTAMP _NOW_UTC "%Y-%m-%dT%H:%M:%SZ" UTC)
-        set(SL_CREATED "${_NOW_UTC}")
+        string(TIMESTAMP SL_CREATED "%Y-%m-%dT%H:%M:%SZ" UTC)
     endif()
     if(NOT SL_ADDED)
         set(SL_ADDED "${SL_CREATED}")
@@ -469,10 +520,19 @@ function(sourcelume_generate)
     string(APPEND RECORD_JSON "  ]\n")
     string(APPEND RECORD_JSON "}\n")
 
-    # Write output file
-    get_filename_component(_OUT_DIR "${SL_OUTPUT_FILE}" DIRECTORY)
-    file(MAKE_DIRECTORY "${_OUT_DIR}")
-    file(WRITE "${SL_OUTPUT_FILE}" "${RECORD_JSON}")
+    if(_no_replace AND EXISTS "${SL_OUTPUT_FILE}")
+        # file(READ) normalizes line endings. Hash the on-disk bytes directly.
+        file(SHA256 "${SL_OUTPUT_FILE}" _ACTUAL)
+        string(SHA256 _EXPECTED "${RECORD_JSON}")
+        if(_ACTUAL STREQUAL _EXPECTED)
+            message(STATUS "[Sourcelume] Record unchanged: ${SL_OUTPUT_FILE}")
+            return()
+        endif()
+        message(FATAL_ERROR "[Sourcelume] ${SL_OUTPUT_FILE} already exists. "
+            "Use RECORD_FILE to validate or publish it, or rerun the generation script with -DSOURCELUME_OVERWRITE=ON to replace it.")
+    endif()
+
+    _sourcelume_write_file("${SL_OUTPUT_FILE}" "${RECORD_JSON}" ${_no_replace})
 
     message(STATUS "[Sourcelume] Generated Provenance Record: ${SL_RECORD_ID}")
     message(STATUS "[Sourcelume] Record file written to: ${SL_OUTPUT_FILE}")
@@ -503,15 +563,7 @@ function(sourcelume_validate)
     endif()
     string(REGEX REPLACE "/+$" "" SL_REGISTRY_URL "${SL_REGISTRY_URL}")
 
-    # Resolve Record File
-    if(NOT SL_RECORD_FILE)
-        if(CMAKE_CURRENT_BINARY_DIR)
-            set(SL_RECORD_FILE "${CMAKE_CURRENT_BINARY_DIR}/sourcelume/provenance-record.json")
-        else()
-            set(SL_RECORD_FILE "${CMAKE_BINARY_DIR}/sourcelume/provenance-record.json")
-        endif()
-    endif()
-
+    _sourcelume_record_path(SL_RECORD_FILE "${CMAKE_CURRENT_SOURCE_DIR}")
     if(NOT EXISTS "${SL_RECORD_FILE}")
         message(FATAL_ERROR "[Sourcelume] Provenance Record file not found: ${SL_RECORD_FILE}. Run 'sourcelume_generate' first.")
     endif()
@@ -620,15 +672,7 @@ function(sourcelume_publish)
     endif()
     string(REGEX REPLACE "/+$" "" SL_REGISTRY_URL "${SL_REGISTRY_URL}")
 
-    # Resolve Record File
-    if(NOT SL_RECORD_FILE)
-        if(CMAKE_CURRENT_BINARY_DIR)
-            set(SL_RECORD_FILE "${CMAKE_CURRENT_BINARY_DIR}/sourcelume/provenance-record.json")
-        else()
-            set(SL_RECORD_FILE "${CMAKE_BINARY_DIR}/sourcelume/provenance-record.json")
-        endif()
-    endif()
-
+    _sourcelume_record_path(SL_RECORD_FILE "${CMAKE_CURRENT_SOURCE_DIR}")
     if(NOT EXISTS "${SL_RECORD_FILE}")
         message(FATAL_ERROR "[Sourcelume] Provenance Record file not found: ${SL_RECORD_FILE}. Run 'sourcelume_generate' first.")
     endif()
@@ -818,9 +862,7 @@ function(sourcelume_enable)
         endif()
     endif()
 
-    if(NOT SL_OUTPUT_FILE)
-        set(SL_OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/sourcelume/provenance-record.json")
-    endif()
+    _sourcelume_record_path(SL_OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}")
 
     set(MODULE_FILE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Sourcelume.cmake")
     if(NOT EXISTS "${MODULE_FILE}")
@@ -833,9 +875,16 @@ function(sourcelume_enable)
     set(PUB_SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/sourcelume/run_publish.cmake")
 
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sourcelume")
+    get_filename_component(_record "${SL_OUTPUT_FILE}" REALPATH BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+    foreach(_script IN ITEMS "${GEN_SCRIPT}" "${VAL_SCRIPT}" "${PUB_SCRIPT}")
+        get_filename_component(_helper "${_script}" REALPATH)
+        if(_record STREQUAL _helper)
+            message(FATAL_ERROR "[Sourcelume] OUTPUT_FILE conflicts with helper script ${_script}")
+        endif()
+    endforeach()
 
     # Generate Script
-    file(WRITE "${GEN_SCRIPT}" "
+    _sourcelume_write_file("${GEN_SCRIPT}" "
 include(\"${MODULE_FILE}\")
 sourcelume_generate(
     PROJECT_NAME \"${SL_PROJECT_NAME}\"
@@ -858,7 +907,7 @@ sourcelume_generate(
 ")
 
     # Validate Script
-    file(WRITE "${VAL_SCRIPT}" "
+    _sourcelume_write_file("${VAL_SCRIPT}" "
 include(\"${MODULE_FILE}\")
 sourcelume_validate(
     REGISTRY_URL \"${SL_REGISTRY_URL}\"
@@ -870,7 +919,7 @@ sourcelume_validate(
 ")
 
     # Publish Script
-    file(WRITE "${PUB_SCRIPT}" "
+    _sourcelume_write_file("${PUB_SCRIPT}" "
 include(\"${MODULE_FILE}\")
 sourcelume_publish(
     REGISTRY_URL \"${SL_REGISTRY_URL}\"

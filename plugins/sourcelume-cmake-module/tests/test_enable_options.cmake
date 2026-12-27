@@ -64,7 +64,7 @@ foreach(_kw DRY_RUN FAIL_ON_ERROR ALLOW_CONFLICT)
 endforeach()
 
 # 2. Documented form with values.
-configure_with(values "DRY_RUN TRUE FAIL_ON_ERROR FALSE ALLOW_CONFLICT TRUE")
+configure_with(values "DRY_RUN TRUE FAIL_ON_ERROR FALSE ALLOW_CONFLICT TRUE TOKEN test-token")
 expect_in("${VAL}" "DRY_RUN" "run_validate.cmake (values)")
 expect_in("${VAL}" "FAIL_ON_ERROR \"FALSE\"" "run_validate.cmake (values)")
 expect_not_in("${VAL}" "ALLOW_CONFLICT" "run_validate.cmake (values)")
@@ -89,22 +89,51 @@ expect_not_in("${PUB}" "ALLOW_CONFLICT" "run_publish.cmake (empties)")
 expect_not_in("${PUB}" "FAIL_ON_ERROR" "run_publish.cmake (empties)")
 expect_not_in("${VAL}" "FAIL_ON_ERROR" "run_validate.cmake (empties)")
 
-# 6. The generated publish script honours DRY_RUN: it simulates instead of
-#    calling the registry.
-execute_process(
-    COMMAND ${CMAKE_COMMAND} -P "${TEST_TMP_DIR}/values/build/sourcelume/run_generate.cmake"
-    RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err
-)
-if(NOT _rc EQUAL 0)
-    message(FATAL_ERROR "run_generate.cmake failed:\n${_out}\n${_err}")
+# 6. Both dry-run targets must reuse the original bytes when the clock changes.
+set(build "${TEST_TMP_DIR}/values/build")
+set(record "${build}/sourcelume/provenance-record.json")
+set(ENV{SOURCE_DATE_EPOCH} "1577836800")
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" --target sourcelume_generate
+    COMMAND_ERROR_IS_FATAL ANY)
+file(SHA256 "${record}" original)
+set(ENV{SOURCE_DATE_EPOCH} "1609459200")
+# An inherited environment variable must never enable replacement.
+set(ENV{SOURCELUME_OVERWRITE} "1")
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}"
+    --target sourcelume_generate sourcelume_validate sourcelume_publish
+    OUTPUT_VARIABLE out COMMAND_ERROR_IS_FATAL ANY)
+file(SHA256 "${record}" actual)
+if(NOT actual STREQUAL original)
+    message(FATAL_ERROR "Build targets replaced the generated record\n${out}")
 endif()
-execute_process(
-    COMMAND ${CMAKE_COMMAND} -P "${TEST_TMP_DIR}/values/build/sourcelume/run_publish.cmake"
-    RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err
-)
-if(NOT _rc EQUAL 0 OR NOT "${_out}${_err}" MATCHES "\\[DRY-RUN\\] Simulating publish")
-    message(FATAL_ERROR "run_publish.cmake did not dry-run:\n${_out}\n${_err}")
+expect_in("${out}" "\\[DRY-RUN\\] Simulating validation" "sourcelume_validate")
+expect_in("${out}" "\\[DRY-RUN\\] Simulating publish" "sourcelume_publish")
+
+file(APPEND "${record}" "\r\n")
+file(SHA256 "${record}" edited)
+# Reconfiguring must also preserve a record linked to a helper script.
+file(CREATE_LINK "${record}" "${build}/sourcelume/run_publish.cmake")
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${TEST_TMP_DIR}/values" -B "${build}"
+    COMMAND_ERROR_IS_FATAL ANY)
+if(CMAKE_HOST_UNIX)
+    foreach(script IN ITEMS run_validate.cmake run_publish.cmake)
+        execute_process(COMMAND ls -l "${build}/sourcelume/${script}" OUTPUT_VARIABLE mode)
+        if(NOT mode MATCHES "^-rw-------")
+            message(FATAL_ERROR "Expected private permissions for ${script}, got ${mode}")
+        endif()
+    endforeach()
 endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" --target sourcelume_publish
+    RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+file(SHA256 "${record}" actual)
+if(rc EQUAL 0 OR NOT actual STREQUAL edited OR NOT "${out}${err}" MATCHES "SOURCELUME_OVERWRITE")
+    message(FATAL_ERROR "Expected publish to stop at an edited output\n${out}\n${err}")
+endif()
+
+execute_process(COMMAND "${CMAKE_COMMAND}" -DSOURCELUME_OVERWRITE=ON -P sourcelume/run_generate.cmake
+    WORKING_DIRECTORY "${build}" COMMAND_ERROR_IS_FATAL ANY)
+file(READ "${record}" replaced)
+expect_in("${replaced}" "2021-01-01T00:00:00Z" "explicit replacement")
 
 file(REMOVE_RECURSE "${TEST_TMP_DIR}")
 message(STATUS "sourcelume_enable option assertions passed!")
