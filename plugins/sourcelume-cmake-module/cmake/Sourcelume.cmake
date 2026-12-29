@@ -250,9 +250,9 @@ function(_sourcelume_to_spdx_iri INPUT_LIC OUTPUT_VAR)
         return()
     endif()
 
-    # Default fallback construct standard SPDX IRI
-    string(REGEX REPLACE "[ \t\r\n]+" "-" _SPDX_ID "${_LIC_CLEAN}")
-    set(${OUTPUT_VAR} "https://spdx.org/licenses/${_SPDX_ID}.html" PARENT_SCOPE)
+    # Never build an IRI from an unidentified string: it would claim a license
+    # that may not exist.
+    set(${OUTPUT_VAR} "" PARENT_SCOPE)
 endfunction()
 
 # Replace directory entries, never truncate a linked record or helper script.
@@ -381,8 +381,10 @@ function(sourcelume_generate)
     # License
     _sourcelume_to_spdx_iri("${SL_LICENSE}" SL_RESOLVED_LICENSE)
     if(NOT SL_RESOLVED_LICENSE)
-        message(WARNING "[Sourcelume] No license found. Set LICENSE before validation.")
-    elseif(NOT SL_LICENSE_CATEGORY)
+        message(WARNING "[Sourcelume] No license found. Set LICENSE to a known license name "
+            "or a license URL before validation.")
+    elseif(NOT SL_LICENSE_CATEGORY AND SL_RESOLVED_LICENSE MATCHES
+        "^https://spdx\\.org/licenses/(Apache-2\\.0|MIT|BSD-3-Clause|BSD-2-Clause|CC0-1\\.0|CC-BY-4\\.0|ODC-By-1\\.0|ODbL-1\\.0|EPL-2\\.0|EPL-1\\.0|GPL-3\\.0-only|LGPL-3\\.0-only)\\.html$")
         set(SL_LICENSE_CATEGORY "open-source")
     endif()
 
@@ -432,15 +434,15 @@ function(sourcelume_generate)
 
     # Creator
     if(NOT SL_CREATOR_NAME)
-        if(CPACK_PACKAGE_VENDOR AND NOT CPACK_PACKAGE_VENDOR STREQUAL "")
+        # "Humanity" is the placeholder include(CPack) sets, not a real vendor.
+        if(CPACK_PACKAGE_VENDOR AND NOT CPACK_PACKAGE_VENDOR STREQUAL "Humanity")
             set(SL_CREATOR_NAME "${CPACK_PACKAGE_VENDOR}")
             set(SL_CREATOR_TYPE "schema:Organization")
         elseif(CPACK_PACKAGE_CONTACT AND NOT CPACK_PACKAGE_CONTACT STREQUAL "")
             set(SL_CREATOR_NAME "${CPACK_PACKAGE_CONTACT}")
             set(SL_CREATOR_TYPE "schema:Person")
         else()
-            set(SL_CREATOR_NAME "The Apache Software Foundation")
-            set(SL_CREATOR_TYPE "schema:Organization")
+            message(WARNING "[Sourcelume] No creator found. Set CREATOR_NAME before validation.")
         endif()
     endif()
     if(NOT SL_CREATOR_TYPE)
@@ -500,14 +502,16 @@ function(sourcelume_generate)
         string(APPEND RECORD_JSON ",\n  \"licenseScope\": \"${ESC_LICENSE_SCOPE}\"")
     endif()
 
-    string(APPEND RECORD_JSON ",\n  \"creator\": [\n")
-    string(APPEND RECORD_JSON "    {\n")
-    string(APPEND RECORD_JSON "      \"type\": \"${ESC_CREATOR_TYPE}\",\n")
-    string(APPEND RECORD_JSON "      \"name\": \"${ESC_CREATOR_NAME}\",\n")
-    string(APPEND RECORD_JSON "      \"role\": \"${ESC_CREATOR_ROLE}\"\n")
-    string(APPEND RECORD_JSON "    }\n")
-    string(APPEND RECORD_JSON "  ],\n")
-    string(APPEND RECORD_JSON "  \"created\": \"${ESC_CREATED}\",\n")
+    if(SL_CREATOR_NAME)
+        string(APPEND RECORD_JSON ",\n  \"creator\": [\n")
+        string(APPEND RECORD_JSON "    {\n")
+        string(APPEND RECORD_JSON "      \"type\": \"${ESC_CREATOR_TYPE}\",\n")
+        string(APPEND RECORD_JSON "      \"name\": \"${ESC_CREATOR_NAME}\",\n")
+        string(APPEND RECORD_JSON "      \"role\": \"${ESC_CREATOR_ROLE}\"\n")
+        string(APPEND RECORD_JSON "    }\n")
+        string(APPEND RECORD_JSON "  ]")
+    endif()
+    string(APPEND RECORD_JSON ",\n  \"created\": \"${ESC_CREATED}\",\n")
     string(APPEND RECORD_JSON "  \"added\": \"${ESC_ADDED}\",\n")
     string(APPEND RECORD_JSON "  \"contentCreated\": \"${ESC_CONTENT_CREATED}\",\n")
     string(APPEND RECORD_JSON "  \"origin\": \"${ESC_ORIGIN}\",\n")

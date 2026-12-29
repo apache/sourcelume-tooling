@@ -207,7 +207,7 @@ public class SpecBuilder {
         }
         if (licenseCategory != null && !licenseCategory.isBlank()) {
             record.setLicenseCategory(licenseCategory);
-        } else if (record.getLicense() != null) {
+        } else if (SpdxLicenseMapper.isKnownIri(record.getLicense())) {
             record.setLicenseCategory("open-source");
         }
         if (licenseNote != null && !licenseNote.isBlank()) {
@@ -257,14 +257,9 @@ public class SpecBuilder {
                     }
                 }
             }
-
-            if (resolvedCreators.isEmpty()) {
-                resolvedCreators.add(new Creator("schema:Organization", groupId, "originator"));
-            }
-        } else {
-            resolvedCreators.add(new Creator("schema:Organization", "Apache Sourcelume", "originator"));
         }
-        record.setCreator(resolvedCreators);
+        // No creator is made up: without one the record stays a draft.
+        record.setCreator(resolvedCreators.isEmpty() ? null : resolvedCreators);
 
         // Custody Chain
         List<CustodyChainEntry> custodyChain = new ArrayList<>();

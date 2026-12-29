@@ -114,13 +114,12 @@ def test_metadata_extraction_fallback(tmp_path):
     assert record.identifier is None
     assert record.license is None
     assert record.license_category is None
-    assert len(record.creator) == 1
-    assert record.creator[0].name == "Unknown Creator"
+    assert record.creator is None
     assert len(record.custody_chain) == 1
     assert record.custody_chain[0].action == "Build and package Python package"
 
     data = json.loads(record.to_json_ld())
-    for field in ("id", "identifier", "name", "version", "license", "licenseCategory"):
+    for field in ("id", "identifier", "name", "version", "license", "licenseCategory", "creator"):
         assert field not in data
 
 
@@ -189,3 +188,51 @@ license = "MIT"
     assert record.version is None
     assert record.identifier is None
     assert record.id is None
+
+
+def test_unidentified_license_is_left_unset_even_with_a_license_classifier(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[project]
+name = "closed-pkg"
+version = "1.0.0"
+license = "Proprietary"
+classifiers = ["License :: OSI Approved :: MIT License"]
+"""
+    )
+
+    record = MetadataExtractor(str(tmp_path)).extract()
+
+    assert record.license is None
+    assert record.license_category is None
+
+
+def test_license_url_is_kept_without_claiming_a_category(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[project]
+name = "url-pkg"
+version = "1.0.0"
+license = "https://example.org/custom-license"
+"""
+    )
+
+    record = MetadataExtractor(str(tmp_path)).extract()
+
+    assert record.license == "https://example.org/custom-license"
+    assert record.license_category is None
+
+
+def test_authors_without_a_name_do_not_become_creators(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[project]
+name = "anon-pkg"
+version = "1.0.0"
+authors = [{ email = "someone@example.org" }]
+"""
+    )
+
+    record = MetadataExtractor(str(tmp_path)).extract()
+
+    assert record.creator is None

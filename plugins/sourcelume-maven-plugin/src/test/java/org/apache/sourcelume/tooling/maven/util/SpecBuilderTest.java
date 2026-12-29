@@ -106,6 +106,32 @@ class SpecBuilderTest {
     }
 
     @Test
+    void shouldNotInventALicenseOrCreator() throws Exception {
+        MavenProject project = new MavenProject();
+        project.setGroupId("com.example");
+        project.setArtifactId("closed-app");
+        project.setVersion("1.0.0");
+        License pom = new License();
+        pom.setName("Apache-2.0");
+        project.setLicenses(List.of(pom));
+
+        ProvenanceRecord record = new SpecBuilder().withProject(project).withLicense("Proprietary").build();
+
+        JsonNode node = mapper.readTree(mapper.writeValueAsString(record));
+        assertThat(node.has("license")).isFalse();
+        assertThat(node.has("licenseCategory")).isFalse();
+        assertThat(node.has("creator")).isFalse();
+    }
+
+    @Test
+    void shouldKeepALicenseUrlWithoutClaimingACategory() {
+        ProvenanceRecord record = new SpecBuilder().withLicense("https://example.org/custom-license").build();
+
+        assertThat(record.getLicense()).isEqualTo("https://example.org/custom-license");
+        assertThat(record.getLicenseCategory()).isNull();
+    }
+
+    @Test
     void shouldHonorExplicitOverrides() {
         MavenProject project = new MavenProject();
         project.setGroupId("com.example");

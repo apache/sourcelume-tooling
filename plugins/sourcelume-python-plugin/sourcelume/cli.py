@@ -80,6 +80,8 @@ def _missing_draft_fields(record: ProvenanceRecord) -> list[str]:
         missing.append("version")
     if record.license is None:
         missing.append("license")
+    if record.creator is None:
+        missing.append("creator")
     return missing
 
 

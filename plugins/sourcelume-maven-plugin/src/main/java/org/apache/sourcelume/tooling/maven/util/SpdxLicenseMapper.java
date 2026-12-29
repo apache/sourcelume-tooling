@@ -137,7 +137,7 @@ public final class SpdxLicenseMapper {
      * Resolves an SPDX IRI from a license name, URL, or identifier.
      *
      * @param licenseInput name, URL, or identifier from POM or user config
-     * @return canonical SPDX IRI, the supplied URL, or null for missing or blank input
+     * @return canonical SPDX IRI, the supplied URL, or null if no license can be identified
      */
     public static String toSpdxIri(String licenseInput) {
         if (licenseInput == null || licenseInput.isBlank()) {
@@ -160,8 +160,18 @@ public final class SpdxLicenseMapper {
             return trimmed;
         }
 
-        // Default: construct standard SPDX IRI
-        String spdxId = trimmed.replaceAll("\\s+", "-");
-        return "https://spdx.org/licenses/" + spdxId + ".html";
+        // Never build an IRI from an unidentified string: it would claim a license
+        // that may not exist.
+        return null;
+    }
+
+    /**
+     * Tells whether an IRI belongs to a license this mapper recognizes by name.
+     *
+     * @param iri resolved license IRI, may be null
+     * @return true for a recognized license
+     */
+    public static boolean isKnownIri(String iri) {
+        return iri != null && CANONICAL_MAP.containsValue(iri);
     }
 }

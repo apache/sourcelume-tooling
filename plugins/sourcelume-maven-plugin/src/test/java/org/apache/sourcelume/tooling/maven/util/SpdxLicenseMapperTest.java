@@ -69,6 +69,13 @@ class SpdxLicenseMapperTest {
     }
 
     @Test
+    void shouldReturnNoIriForAnUnidentifiedLicense() {
+        for (String value : new String[] {"Proprietary", "Custom-License-1.0", "MIT OR Apache-2.0", "LICENSE.txt"}) {
+            assertThat(SpdxLicenseMapper.toSpdxIri(value)).as(value).isNull();
+        }
+    }
+
+    @Test
     void shouldReturnNoIriForNullOrBlank() {
         assertThat(SpdxLicenseMapper.toSpdxIri(null)).isNull();
         assertThat(SpdxLicenseMapper.toSpdxIri("")).isNull();

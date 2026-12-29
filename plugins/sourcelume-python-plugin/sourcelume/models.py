@@ -62,7 +62,7 @@ class ProvenanceRecord(BaseModel):
     license_category: Optional[str] = Field(default=None, alias="licenseCategory")
     license_note: Optional[str] = Field(default=None, alias="licenseNote")
     license_history: Optional[List[LicenseHistoryEntry]] = Field(default=None, alias="licenseHistory")
-    creator: List[Creator] = Field(default_factory=list)
+    creator: Optional[List[Creator]] = None
     created: Optional[str] = None
     added: str
     content_created: str = Field(alias="contentCreated")

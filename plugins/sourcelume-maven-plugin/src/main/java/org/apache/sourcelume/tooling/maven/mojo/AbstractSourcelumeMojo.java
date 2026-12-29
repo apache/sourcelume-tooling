@@ -357,7 +357,12 @@ public abstract class AbstractSourcelumeMojo extends AbstractMojo {
             .withCustodyAction(custodyAction)
             .build();
         if (record.getLicense() == null) {
-            getLog().warn("No license found. Set sourcelume.license or declare a license in the POM before validation.");
+            getLog().warn("No license found. Set sourcelume.license or declare a license in the POM before validation, "
+                + "using a known license name or a license URL.");
+        }
+        if (record.getCreator() == null) {
+            getLog().warn("No creator found. Set sourcelume.creatorName, or declare an organization or developers "
+                + "in the POM before validation.");
         }
         return objectMapper.writeValueAsString(record);
     }

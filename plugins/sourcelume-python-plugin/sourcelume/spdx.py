@@ -18,7 +18,6 @@
 """SPDX License mapping utilities."""
 
 from typing import Optional
-import re
 
 CANONICAL_MAP = {
     # Apache Licenses
@@ -94,8 +93,12 @@ CANONICAL_MAP = {
 }
 
 
+# IRIs of the licenses this module recognizes by name.
+KNOWN_LICENSE_IRIS = frozenset(CANONICAL_MAP.values())
+
+
 def to_spdx_iri(license_input: Optional[str]) -> Optional[str]:
-    """Resolve a license name, URL, or identifier, leaving missing licenses unset."""
+    """Resolve a known license name or a URL/URN. Return None for anything else."""
     if not license_input or not license_input.strip():
         return None
 
@@ -112,6 +115,6 @@ def to_spdx_iri(license_input: Optional[str]) -> Optional[str]:
     if clean_lic.startswith("http://") or clean_lic.startswith("https://") or clean_lic.startswith("urn:"):
         return clean_lic
 
-    # Default fallback: construct standard SPDX IRI
-    spdx_id = re.sub(r"\s+", "-", clean_lic)
-    return f"https://spdx.org/licenses/{spdx_id}.html"
+    # Never build an IRI from an unidentified string: it would claim a license
+    # that may not exist.
+    return None
