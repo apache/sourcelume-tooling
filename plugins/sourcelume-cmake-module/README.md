@@ -84,6 +84,33 @@ cmake --build build --target sourcelume_validate
 cmake --build build --target sourcelume_publish
 ```
 
+Validation and publication share the generation target. A repeat build keeps
+the original generation time and reuses byte-identical output. If the record
+differs, the build stops before any registry request.
+
+To replace the record once, run the configured generation script from the
+build directory. Only the CMake variable enables replacement. Build targets
+ignore the `SOURCELUME_OVERWRITE` environment variable.
+
+```bash
+(cd build && cmake -DSOURCELUME_OVERWRITE=ON -P sourcelume/run_generate.cmake)
+```
+
+Direct calls to `sourcelume_generate()`, `sourcelume_validate()` and
+`sourcelume_publish()` resolve relative `OUTPUT_FILE` and `RECORD_FILE` paths
+from the current source directory. The `sourcelume_enable()` targets resolve
+relative `OUTPUT_FILE` paths from the current build directory.
+On Unix, helper scripts and explicit replacements are owner-only (`0600`).
+
+For a hand-written or training record, skip generation and submit the file
+directly. The following command validates it without changing the file.
+
+```bash
+cmake -DSOURCELUME_ACTION=validate \
+      -DSOURCELUME_RECORD_FILE=path/to/record.json \
+      -P cmake/Sourcelume.cmake
+```
+
 ### 3. Building & Testing this Module
 
 To build and run tests for the `sourcelume-cmake-module` itself:

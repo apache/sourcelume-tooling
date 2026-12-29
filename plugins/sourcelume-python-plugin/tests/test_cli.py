@@ -18,12 +18,14 @@
 """Tests for Sourcelume CLI."""
 
 import json
+import stat
 
 import pytest
 from typer.testing import CliRunner
 import respx
 import httpx
-from sourcelume.cli import app
+import typer
+from sourcelume.cli import app, generate
 
 runner = CliRunner()
 
@@ -43,8 +45,18 @@ license = { text = "Apache-2.0" }
     assert result.exit_code == 0
     assert "Successfully generated" in result.stdout
 
-    record_file = tmp_path / "provenance-record.json"
-    assert record_file.exists()
+    output = tmp_path / "provenance-record.json"
+    # Simulate a previous build without sleeping for a change of second.
+    original = output.read_bytes()
+    previous = original.replace(json.loads(original)["created"].encode(), b"2020-01-01T00:00:00Z")
+    output.write_bytes(previous)
+    assert runner.invoke(app, ["generate", str(tmp_path)]).exit_code == 0
+    assert output.read_bytes() == previous
+
+    output.write_bytes(previous + b"\r\n")
+    with pytest.raises(typer.Exit):
+        generate(tmp_path)
+    assert output.read_bytes() == previous + b"\r\n"
 
 
 @pytest.mark.parametrize("license_field", [
@@ -333,6 +345,48 @@ DATASET_RECORD_BYTES = (
     '  "custodyChain": [{"agent": "https://example.org/agents/a", "action": "collected", "startTime": "2020-01-01T00:00:00Z"}]\r\n'
     '}\r\n'
 ).encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    "original", [json.dumps(TRAINING_RECORD).encode(), DATASET_RECORD_BYTES, b""],
+    ids=["training", "dataset", "empty"],
+)
+def test_generate_requires_consent_to_replace_an_existing_record(tmp_path, original):
+    output = tmp_path / "provenance-record.json"
+    output.write_bytes(original)
+    output.chmod(0o600)
+    source = tmp_path / "original.json"
+    source.hardlink_to(output)
+
+    result = runner.invoke(app, ["generate", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "--overwrite" in result.output
+    assert output.read_bytes() == original
+
+    result = runner.invoke(app, ["generate", "--overwrite", str(tmp_path)])
+    assert result.exit_code == 0
+    assert json.loads(output.read_bytes())["type"] == "ProvenanceRecord"
+    assert source.read_bytes() == original
+    assert stat.S_IMODE(output.stat().st_mode) == stat.S_IMODE(source.stat().st_mode)
+
+
+def test_generate_requires_a_boolean_overwrite_flag(tmp_path):
+    output = tmp_path / "provenance-record.json"
+    output.write_bytes(DATASET_RECORD_BYTES)
+    # Older Typer/Click combinations passed the default as a nonempty string.
+    with pytest.raises(typer.Exit):
+        generate(tmp_path, overwrite="False")
+    assert output.read_bytes() == DATASET_RECORD_BYTES
+
+
+def test_generate_does_not_follow_a_dangling_symlink(tmp_path):
+    target = tmp_path / "external"
+    output = tmp_path / "provenance-record.json"
+    output.symlink_to(target)
+    result = runner.invoke(app, ["generate", str(tmp_path)])
+    assert result.exit_code == 1
+    assert not target.exists()
+    assert output.is_symlink()
 
 
 @respx.mock

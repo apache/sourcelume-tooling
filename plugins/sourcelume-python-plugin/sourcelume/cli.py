@@ -16,10 +16,12 @@
 #
 
 import typer
-import os
 import json
+from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from shutil import copymode
+from tempfile import TemporaryDirectory
+from typing import Annotated, Optional
 from pydantic import ValidationError
 from .generator import SourcelumeGenerator
 from .client import SourcelumeClient
@@ -89,9 +91,48 @@ def _format_missing_fields(fields: list[str]) -> str:
     return f"{', '.join(fields[:-1])}, and {fields[-1]}"
 
 
+def _generate_record(path: Path, overwrite: bool) -> tuple[ProvenanceRecord, bool]:
+    """Return the generated record and whether the output was written."""
+    # A string such as "False" from a CLI parser must never authorize replacement.
+    overwrite = overwrite is True
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise OSError(f"Expected a regular file at {path}")
+    generator = SourcelumeGenerator(str(path.parent))
+    if path.exists() and not overwrite:
+        # A repeat build may reuse the creation time, but every byte must match.
+        original = path.read_bytes()
+        conflict = FileExistsError(f"{path} already exists. Use --overwrite to replace it.")
+        try:
+            created = json.loads(original)["created"]
+            datetime.strptime(created, "%Y-%m-%dT%H:%M:%SZ")
+        except (ValueError, TypeError, KeyError, RecursionError):
+            raise conflict from None
+
+        record = generator.generate(created=created)
+        if record.to_json_ld().encode("utf-8") != original:
+            raise conflict
+        return record, False
+
+    record = generator.generate()
+    payload = record.to_json_ld().encode("utf-8")
+    if not overwrite:
+        with path.open("xb") as output:
+            output.write(payload)
+        return record, True
+
+    with TemporaryDirectory(dir=path.parent) as temp:
+        staged = Path(temp) / path.name
+        staged.write_bytes(payload)
+        if path.exists():
+            copymode(path, staged)
+        staged.replace(path)
+    return record, True
+
+
 @app.command()
 def generate(
     project_dir: Path = typer.Argument(Path("."), help="Directory of the Python project"),
+    overwrite: Annotated[bool, typer.Option("--overwrite", help="Replace an existing provenance record.")] = False,
 ):
     """Generates a `provenance-record.json` from project metadata."""
     project_dir = Path(project_dir).resolve()
@@ -100,21 +141,27 @@ def generate(
         raise typer.Exit(code=1)
 
     typer.echo(f"Generating provenance record for {project_dir}...")
-    generator = SourcelumeGenerator(str(project_dir))
-    record = generator.generate()
-
     output_path = get_record_path(project_dir)
-    with open(output_path, "w", encoding="utf-8") as f:
-        f.write(record.to_json_ld())
+    try:
+        record, written = _generate_record(output_path, overwrite)
+    except OSError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1)
 
     missing = _missing_draft_fields(record)
     if missing:
+        status = "Draft written to" if written else "Draft unchanged at"
         typer.echo(
-            f"Draft written to {output_path}. Supply {_format_missing_fields(missing)} before validation.",
+            f"{status} {output_path}. Supply {_format_missing_fields(missing)} before validation.",
             err=True,
         )
-    else:
-        typer.echo(f"Successfully generated: {output_path}")
+        return
+
+    if not written:
+        typer.echo(f"Record unchanged: {output_path}")
+        return
+
+    typer.echo(f"Successfully generated: {output_path}")
 
 
 @app.command()

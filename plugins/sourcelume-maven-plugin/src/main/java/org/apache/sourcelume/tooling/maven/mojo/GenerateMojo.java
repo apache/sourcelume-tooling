@@ -20,13 +20,17 @@ import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
-import org.apache.sourcelume.tooling.maven.model.ProvenanceRecord;
+import org.apache.maven.plugins.annotations.Parameter;
 
 /**
  * Generates an Apache Sourcelume Provenance Record (JSON-LD) for the current Maven project.
  */
 @Mojo(name = "generate", defaultPhase = LifecyclePhase.PREPARE_PACKAGE, requiresProject = true, threadSafe = true)
 public class GenerateMojo extends AbstractSourcelumeMojo {
+
+    /** Allow explicit generation to replace an existing output file. */
+    @Parameter(property = "sourcelume.overwrite", defaultValue = "false")
+    boolean overwrite;
 
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
@@ -36,21 +40,16 @@ public class GenerateMojo extends AbstractSourcelumeMojo {
         }
 
         getLog().info("Generating Sourcelume Provenance Record for " + project.getId());
-        ProvenanceRecord record = buildRecord();
-
         try {
-            String json = objectMapper.writeValueAsString(record);
-            writeOutputFile(json);
-            getLog().info("Generated Sourcelume Provenance Record: " + record.getId());
+            String json = generateJson(overwrite);
             if (getLog().isDebugEnabled()) {
                 getLog().debug("Record payload:\n" + json);
             }
-        } catch (Exception e) {
+        } catch (MojoExecutionException e) {
             if (failOnError) {
-                throw new MojoExecutionException("Failed to generate Sourcelume Provenance Record", e);
-            } else {
-                getLog().warn("Failed to generate Sourcelume Provenance Record: " + e.getMessage());
+                throw e;
             }
+            getLog().warn("Failed to generate Sourcelume Provenance Record: " + e.getMessage());
         }
     }
 }

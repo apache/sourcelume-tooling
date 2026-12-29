@@ -34,7 +34,8 @@ The `sourcelume-python-plugin` extracts metadata directly from a Python project'
 
 ### 1. Installation
 
-Install the plugin locally using `uv`:
+The plugin requires Python 3.11+ and Typer 0.16.0+.
+Install it locally using `uv`.
 
 ```bash
 cd plugins/sourcelume-python-plugin
@@ -64,6 +65,7 @@ The following configuration options are supported via CLI flags:
 
 | Parameter | CLI Flag | Description |
 |---|---|---|
+| `overwrite` | `--overwrite` | Allow `generate` to replace an existing record. By default, identical output is reused and a difference stops generation. |
 | `registry_url` | `--registry-url` | URL of the Sourcelume Registry. Default: `http://localhost:8082`. |
 | `token` | `--token` | Bearer token for authentication. |
 | `username` | `--username` | Registry username for HTTP Basic Auth. |

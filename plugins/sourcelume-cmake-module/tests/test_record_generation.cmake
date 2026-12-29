@@ -94,6 +94,7 @@ if(NOT CUSTODY_AGENT STREQUAL "https://sourcelume.apache.org/agents/cmake-module
 endif()
 
 # Missing license metadata must not turn into a claim in the written JSON.
+set(OUT_FILE "${TEST_TMP_DIR}/draft.json")
 sourcelume_generate(PROJECT_NAME "no-license" VERSION "1.0" OUTPUT_FILE "${OUT_FILE}")
 file(READ "${OUT_FILE}" DRAFT)
 string(JSON DRAFT_NAME GET "${DRAFT}" "name")
@@ -106,6 +107,23 @@ foreach(FIELD IN ITEMS license licenseCategory)
         message(FATAL_ERROR "Unexpected ${FIELD} in draft: ${DRAFT}")
     endif()
 endforeach()
+
+# A relative OUTPUT_FILE must resolve to the same file for checks and writes
+# even when cmake runs outside the source directory.
+file(WRITE "${TEST_TMP_DIR}/CMakeLists.txt"
+    "cmake_minimum_required(VERSION 3.19)\nproject(repeat LANGUAGES NONE)\n"
+    "include(\"${CMAKE_CURRENT_LIST_DIR}/../cmake/Sourcelume.cmake\")\n"
+    "sourcelume_generate(OUTPUT_FILE data/record.json LICENSE MIT)\n")
+foreach(epoch IN ITEMS 1577836800 1609459200)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env "SOURCE_DATE_EPOCH=${epoch}"
+        "${CMAKE_COMMAND}" -S "${TEST_TMP_DIR}" -B "${TEST_TMP_DIR}/build"
+        COMMAND_ERROR_IS_FATAL ANY)
+endforeach()
+file(READ "${TEST_TMP_DIR}/data/record.json" repeated)
+string(JSON created GET "${repeated}" created)
+if(NOT created STREQUAL "2020-01-01T00:00:00Z")
+    message(FATAL_ERROR "Reconfiguration replaced the relative output")
+endif()
 
 file(REMOVE_RECURSE "${TEST_TMP_DIR}")
 message(STATUS "Provenance record generation assertions passed!")

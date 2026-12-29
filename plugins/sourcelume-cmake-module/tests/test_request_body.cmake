@@ -24,7 +24,7 @@ if(CMAKE_HOST_WIN32)
     return()
 endif()
 
-include("${CMAKE_CURRENT_LIST_DIR}/../cmake/Sourcelume.cmake")
+cmake_minimum_required(VERSION 3.19)
 
 set(TEST_TMP_DIR "${CMAKE_CURRENT_BINARY_DIR}/tmp_test_request_body")
 file(REMOVE_RECURSE "${TEST_TMP_DIR}")
@@ -38,7 +38,6 @@ set(RESPONSE_FILE "${TEST_TMP_DIR}/response.json")
 set(FAKE_CURL "${TEST_TMP_DIR}/curl.sh")
 file(WRITE "${FAKE_CURL}" "#!/bin/sh\nprintf '%s\\n' \"$@\" > '${ARGS_FILE}'\ncat '${RESPONSE_FILE}'\nprintf '\\n200'\n")
 file(CHMOD "${FAKE_CURL}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
-set(CURL_EXECUTABLE "${FAKE_CURL}")
 
 function(assert_sends_file_binary WHAT)
     file(STRINGS "${ARGS_FILE}" _ARGS)
@@ -58,14 +57,25 @@ function(assert_sends_file_binary WHAT)
     endforeach()
 endfunction()
 
-file(WRITE "${RESPONSE_FILE}" [=[{"conforms":true}]=])
-sourcelume_validate(REGISTRY_URL "http://localhost:8082" RECORD_FILE "${RECORD_FILE}")
-assert_sends_file_binary("validate")
+# A different file in the caller's directory must never reach curl.
+set(caller "${TEST_TMP_DIR}/caller")
+file(WRITE "${caller}/record.json" [=[{"type":"TrainingProvenanceRecord"}]=])
+function(check_request action response)
+    file(REMOVE "${ARGS_FILE}")
+    file(WRITE "${RESPONSE_FILE}" "${response}")
+    file(WRITE "${TEST_TMP_DIR}/CMakeLists.txt"
+        "cmake_minimum_required(VERSION 3.19)\n"
+        "project(relative LANGUAGES NONE)\n"
+        "include(\"${CMAKE_CURRENT_LIST_DIR}/../cmake/Sourcelume.cmake\")\n"
+        "set(CURL_EXECUTABLE \"${FAKE_CURL}\")\n"
+        "sourcelume_${action}(RECORD_FILE record.json)\n")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -S "${TEST_TMP_DIR}" -B "${TEST_TMP_DIR}/build"
+        WORKING_DIRECTORY "${caller}" COMMAND_ERROR_IS_FATAL ANY)
+    assert_sends_file_binary("${action}")
+endfunction()
 
-file(REMOVE "${ARGS_FILE}")
-file(WRITE "${RESPONSE_FILE}" [=[{"recordStatus":"VALIDATED"}]=])
-sourcelume_publish(REGISTRY_URL "http://localhost:8082" RECORD_FILE "${RECORD_FILE}")
-assert_sends_file_binary("publish")
+check_request(validate [=[{"conforms":true}]=])
+check_request(publish [=[{"recordStatus":"VALIDATED"}]=])
 
 file(REMOVE_RECURSE "${TEST_TMP_DIR}")
 message(STATUS "Request body assertions passed!")
