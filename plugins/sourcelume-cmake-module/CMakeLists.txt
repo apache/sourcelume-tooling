@@ -62,6 +62,7 @@ sourcelume_enable(
     LICENSE_CATEGORY "open-source"
     LICENSE_NOTE "Apache-2.0 verified Sourcelume CMake module"
     DATASET_NAME "Apache Sourcelume CMake Module"
+    CREATOR_NAME "The Apache Software Foundation"
 )
 
 # Optional testing

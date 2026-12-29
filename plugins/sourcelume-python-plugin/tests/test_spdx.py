@@ -53,5 +53,6 @@ def test_missing_license_has_no_iri():
     assert to_spdx_iri(" \t ") is None
 
 
-def test_custom_identifier():
-    assert to_spdx_iri("Custom-License-1.0") == "https://spdx.org/licenses/Custom-License-1.0.html"
+def test_unidentified_license_has_no_iri():
+    for value in ("Proprietary", "Custom-License-1.0", "MIT OR Apache-2.0", "see LICENSE"):
+        assert to_spdx_iri(value) is None, value

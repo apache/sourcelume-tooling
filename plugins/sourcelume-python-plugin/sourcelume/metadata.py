@@ -17,12 +17,16 @@
 
 import os
 import datetime
+import logging
 import subprocess
 import re
 from typing import Optional, Any
 import tomlkit
 from .models import ProvenanceRecord, Creator, CustodyChainEntry
-from .spdx import CANONICAL_MAP, to_spdx_iri
+from .spdx import CANONICAL_MAP, KNOWN_LICENSE_IRIS, to_spdx_iri
+
+
+logger = logging.getLogger(__name__)
 
 
 class MetadataExtractor:
@@ -117,7 +121,14 @@ class MetadataExtractor:
             license_val = license_info
 
         license_iri = to_spdx_iri(license_val)
-        if not license_iri:
+        declared = isinstance(license_val, str) and license_val.strip()
+        if declared and not license_iri:
+            logger.warning(
+                "License %.80r is not recognized. Use a known license name or a license URL.",
+                license_val.strip(),
+            )
+        # A declared license always wins over classifiers, even if unrecognized.
+        if not declared:
             # Only a recognized name below a Trove category identifies a license.
             # "License :: Public Domain" alone, for example, does not imply CC0.
             for classifier in project.get("classifiers", pep621.get("classifiers", [])):
@@ -129,7 +140,8 @@ class MetadataExtractor:
 
         if license_iri:
             record_data["license"] = license_iri
-            record_data["license_category"] = "open-source"
+            if license_iri in KNOWN_LICENSE_IRIS:
+                record_data["license_category"] = "open-source"
 
         # Handle authors/creators
         authors = project.get("authors", [])
@@ -152,6 +164,7 @@ class MetadataExtractor:
             else:
                 creators.append(Creator(name=str(author), role="originator"))
 
+        creators = [creator for creator in creators if creator.name.strip()]
         if creators:
             record_data["creator"] = creators
 
@@ -174,6 +187,3 @@ class MetadataExtractor:
                 record_data["identifier"] = f"sourcelume://python/{slug_name}"
             if version and not record_data.get("id"):
                 record_data["id"] = f"urn:sourcelume:python:{slug_name}:{version}"
-
-        if not record_data.get("creator"):
-            record_data["creator"] = [Creator(name="Unknown Creator", role="originator")]

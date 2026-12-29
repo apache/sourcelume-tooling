@@ -125,5 +125,32 @@ if(NOT created STREQUAL "2020-01-01T00:00:00Z")
     message(FATAL_ERROR "Reconfiguration replaced the relative output")
 endif()
 
+# Neither a creator nor a category may be made up.
+set(OUT_FILE "${TEST_TMP_DIR}/unattributed.json")
+sourcelume_generate(PROJECT_NAME "third-party" VERSION "1.0"
+    LICENSE "https://example.org/custom-license" OUTPUT_FILE "${OUT_FILE}")
+file(READ "${OUT_FILE}" UNATTRIBUTED)
+string(JSON URL_LICENSE GET "${UNATTRIBUTED}" "license")
+if(NOT URL_LICENSE STREQUAL "https://example.org/custom-license")
+    message(FATAL_ERROR "Explicit license URL was not kept: ${URL_LICENSE}")
+endif()
+foreach(FIELD IN ITEMS creator licenseCategory)
+    string(JSON VALUE ERROR_VARIABLE ERR GET "${UNATTRIBUTED}" "${FIELD}")
+    if(NOT ERR)
+        message(FATAL_ERROR "Unattributed record must not contain ${FIELD}: ${VALUE}")
+    endif()
+endforeach()
+
+# include(CPack) fills in "Humanity" as vendor. That is not a creator.
+set(CPACK_PACKAGE_VENDOR "Humanity")
+set(OUT_FILE "${TEST_TMP_DIR}/cpack-default.json")
+sourcelume_generate(PROJECT_NAME "third-party" VERSION "1.0" LICENSE "MIT" OUTPUT_FILE "${OUT_FILE}")
+file(READ "${OUT_FILE}" CPACK_DEFAULT)
+string(JSON VALUE ERROR_VARIABLE ERR GET "${CPACK_DEFAULT}" "creator")
+if(NOT ERR)
+    message(FATAL_ERROR "CPack's placeholder vendor became a creator: ${VALUE}")
+endif()
+unset(CPACK_PACKAGE_VENDOR)
+
 file(REMOVE_RECURSE "${TEST_TMP_DIR}")
 message(STATUS "Provenance record generation assertions passed!")

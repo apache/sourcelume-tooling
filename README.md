@@ -31,12 +31,24 @@ This repository provides native plugins and modules for various build ecosystems
 - **`sourcelume-gradle-plugin`** *(Roadmap - JVM / Gradle)*
 - **`sourcelume-hatch-plugin`** *(Roadmap - Python / Hatch)*
 
-### License metadata
+### License and creator metadata
 
-The Python, Maven and CMake generators warn and write a draft when they cannot
-resolve a license. The draft omits `license` and has no default `licenseCategory`.
-Registry validation requires a license. Supply it in `pyproject.toml`, in the POM
-or via `sourcelume.license`, or with CMake's `LICENSE` argument, then regenerate.
+The Python, Maven and CMake generators never guess a license or a creator. When
+they cannot resolve one, they warn and write a draft without that field. Registry
+validation requires both.
+
+A license is resolved from a known license name, an `spdx.org` URL, or any other
+`http(s)` URL or URN. Anything else, such as `Proprietary`, an SPDX expression or
+an identifier that is not in the plugin's list, is left out. Use the license URL
+in that case. `licenseCategory` defaults to `open-source` only for the licenses
+in that list; set it yourself for any other license where the plugin allows it.
+
+Supply the license in `pyproject.toml`, in the POM or via `sourcelume.license`,
+or with CMake's `LICENSE` argument. Supply the creator with `authors` in
+`pyproject.toml`; with `sourcelume.creatorName`, `<organization>` or
+`<developers>` for Maven; or with `CREATOR_NAME` or `CPACK_PACKAGE_VENDOR` for
+CMake. Then regenerate.
+
 For Python, a license file path or a broad classifier such as `License :: OSI Approved`
 alone does not identify a license. A recognized name such as `MIT License` under
 that classifier can be used when no license is specified.

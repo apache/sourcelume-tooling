@@ -38,6 +38,7 @@ def test_cli_generate_command(tmp_path):
 name = "cli-test-pkg"
 version = "0.1.0"
 license = { text = "Apache-2.0" }
+authors = [{ name = "Jane Doe" }]
 """
     )
 
@@ -69,7 +70,7 @@ license = { text = "Apache-2.0" }
 ])
 def test_generate_without_license_iri_writes_a_draft(tmp_path, license_field):
     (tmp_path / "pyproject.toml").write_text(
-        f'[project]\nname = "example"\nversion = "1.0"\n{license_field}\n'
+        f'[project]\nname = "example"\nversion = "1.0"\nauthors = [{{ name = "Jane Doe" }}]\n{license_field}\n'
     )
     result = runner.invoke(app, ["generate", str(tmp_path)])
 
@@ -82,7 +83,7 @@ def test_generate_without_license_iri_writes_a_draft(tmp_path, license_field):
 
 def test_generate_with_dynamic_version_writes_a_draft(tmp_path):
     (tmp_path / "pyproject.toml").write_text(
-        '[project]\nname = "dynamic-pkg"\ndynamic = ["version"]\nlicense = { text = "Apache-2.0" }\n'
+        '[project]\nname = "dynamic-pkg"\ndynamic = ["version"]\nlicense = { text = "Apache-2.0" }\nauthors = [{ name = "Jane Doe" }]\n'
     )
     result = runner.invoke(app, ["generate", str(tmp_path)])
 
@@ -98,7 +99,7 @@ def test_generate_with_dynamic_version_writes_a_draft(tmp_path):
 
 def test_generate_without_name_writes_a_draft(tmp_path):
     (tmp_path / "pyproject.toml").write_text(
-        '[project]\nversion = "1.0.0"\nlicense = { text = "Apache-2.0" }\n'
+        '[project]\nversion = "1.0.0"\nlicense = { text = "Apache-2.0" }\nauthors = [{ name = "Jane Doe" }]\n'
     )
     result = runner.invoke(app, ["generate", str(tmp_path)])
 
@@ -117,10 +118,10 @@ def test_generate_without_pyproject_writes_a_draft(tmp_path):
 
     assert result.exit_code == 0
     record = json.loads((tmp_path / "provenance-record.json").read_text())
-    for field in ("id", "identifier", "name", "version", "license", "licenseCategory"):
+    for field in ("id", "identifier", "name", "version", "license", "licenseCategory", "creator"):
         assert field not in record
     assert "Draft written to" in result.output
-    assert "Supply name, version, and license before validation." in result.output
+    assert "Supply name, version, license, and creator before validation." in result.output
 
 
 TRAINING_RECORD = {
@@ -149,6 +150,7 @@ def test_cli_validate_command(tmp_path):
 name = "cli-test-pkg"
 version = "0.1.0"
 license = { text = "Apache-2.0" }
+authors = [{ name = "Jane Doe" }]
 """
     )
 
@@ -175,6 +177,7 @@ def test_cli_publish_command(tmp_path):
 name = "cli-test-pkg"
 version = "0.1.0"
 license = { text = "Apache-2.0" }
+authors = [{ name = "Jane Doe" }]
 """
     )
 
@@ -198,6 +201,7 @@ def test_cli_publish_conflict_command(tmp_path):
 name = "cli-test-pkg"
 version = "0.1.0"
 license = { text = "Apache-2.0" }
+authors = [{ name = "Jane Doe" }]
 """
     )
 
