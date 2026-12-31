@@ -449,7 +449,7 @@ def test_cli_rejects_ambiguous_record_paths(tmp_path, monkeypatch, command, firs
     result = runner.invoke(app, [command, first_arg, "--record-file", str(record_file)])
 
     assert result.exit_code == 2
-    assert "--record-file" in result.output
+    assert "Specify either PROJECT_DIR" in result.output
     assert not respx.calls
 
 
