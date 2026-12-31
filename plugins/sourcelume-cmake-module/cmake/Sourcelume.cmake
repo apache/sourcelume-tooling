@@ -985,26 +985,48 @@ if(DEFINED SOURCELUME_ACTION)
             LICENSE "${SOURCELUME_LICENSE}"
             LICENSE_CATEGORY "${SOURCELUME_LICENSE_CATEGORY}"
             LICENSE_NOTE "${SOURCELUME_LICENSE_NOTE}"
+            LICENSE_SCOPE "${SOURCELUME_LICENSE_SCOPE}"
             ORIGIN "${SOURCELUME_ORIGIN}"
             CREATOR_NAME "${SOURCELUME_CREATOR_NAME}"
             CREATOR_TYPE "${SOURCELUME_CREATOR_TYPE}"
             CREATOR_ROLE "${SOURCELUME_CREATOR_ROLE}"
+            CUSTODY_AGENT "${SOURCELUME_CUSTODY_AGENT}"
+            CUSTODY_ACTION "${SOURCELUME_CUSTODY_ACTION}"
         )
     elseif(SOURCELUME_ACTION STREQUAL "validate")
+        set(_validate_args)
+        if(SOURCELUME_DRY_RUN)
+            list(APPEND _validate_args DRY_RUN)
+        endif()
+        if(DEFINED SOURCELUME_FAIL_ON_ERROR AND NOT "${SOURCELUME_FAIL_ON_ERROR}" STREQUAL "")
+            list(APPEND _validate_args FAIL_ON_ERROR "${SOURCELUME_FAIL_ON_ERROR}")
+        endif()
         sourcelume_validate(
             REGISTRY_URL "${SOURCELUME_REGISTRY_URL}"
             RECORD_FILE "${SOURCELUME_RECORD_FILE}"
             USERNAME "${SOURCELUME_USERNAME}"
             PASSWORD "${SOURCELUME_PASSWORD}"
             TOKEN "${SOURCELUME_TOKEN}"
+            ${_validate_args}
         )
     elseif(SOURCELUME_ACTION STREQUAL "publish")
+        set(_publish_args)
+        if(SOURCELUME_DRY_RUN)
+            list(APPEND _publish_args DRY_RUN)
+        endif()
+        if(SOURCELUME_ALLOW_CONFLICT)
+            list(APPEND _publish_args ALLOW_CONFLICT)
+        endif()
+        if(DEFINED SOURCELUME_FAIL_ON_ERROR AND NOT "${SOURCELUME_FAIL_ON_ERROR}" STREQUAL "")
+            list(APPEND _publish_args FAIL_ON_ERROR "${SOURCELUME_FAIL_ON_ERROR}")
+        endif()
         sourcelume_publish(
             REGISTRY_URL "${SOURCELUME_REGISTRY_URL}"
             RECORD_FILE "${SOURCELUME_RECORD_FILE}"
             USERNAME "${SOURCELUME_USERNAME}"
             PASSWORD "${SOURCELUME_PASSWORD}"
             TOKEN "${SOURCELUME_TOKEN}"
+            ${_publish_args}
         )
     else()
         message(FATAL_ERROR "[Sourcelume] Unknown SOURCELUME_ACTION: '${SOURCELUME_ACTION}'. Expected generate, validate, or publish.")
