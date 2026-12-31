@@ -419,6 +419,52 @@ def test_cli_publish_sends_dataset_records_byte_for_byte(tmp_path):
     assert route.calls.last.request.content == DATASET_RECORD_BYTES
 
 
+@pytest.mark.parametrize("command, endpoint, verdict, payload", [
+    ("validate", "/records/validate", {"conforms": True}, DATASET_RECORD_BYTES),
+    ("publish", "/records", {"recordStatus": "VALIDATED"}, json.dumps(TRAINING_RECORD, indent=2).encode()),
+], ids=["validate-dataset", "publish-training"])
+@respx.mock
+def test_cli_uses_explicit_record_file(tmp_path, monkeypatch, command, endpoint, verdict, payload):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "provenance-record.json").write_text("unrelated draft")
+    (tmp_path / "records").mkdir()
+    (tmp_path / "records" / "export.jsonld").write_bytes(payload)
+    route = respx.post("http://localhost:8082" + endpoint).mock(return_value=httpx.Response(200, json=verdict))
+
+    result = runner.invoke(app, [command, "--record-file", "records/export.jsonld"])
+
+    assert result.exit_code == 0, result.output
+    assert route.calls.last.request.content == payload
+
+
+@pytest.mark.parametrize("command", ["validate", "publish"])
+@pytest.mark.parametrize("first_arg", [".", "--record-file=provenance-record.json"])
+@respx.mock
+def test_cli_rejects_ambiguous_record_paths(tmp_path, monkeypatch, command, first_arg):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "provenance-record.json").write_bytes(DATASET_RECORD_BYTES)
+    record_file = tmp_path / "model.jsonld"
+    record_file.write_text(json.dumps(TRAINING_RECORD))
+
+    result = runner.invoke(app, [command, first_arg, "--record-file", str(record_file)])
+
+    assert result.exit_code == 2
+    assert "Specify either PROJECT_DIR" in result.output
+    assert not respx.calls
+
+
+@respx.mock
+def test_missing_record_file_never_falls_back_to_project_record(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "provenance-record.json").write_bytes(DATASET_RECORD_BYTES)
+
+    result = runner.invoke(app, ["publish", "--record-file", "missing.jsonld"])
+
+    assert result.exit_code == 1
+    assert "missing.jsonld not found" in result.output
+    assert not respx.calls
+
+
 def test_cli_rejects_json_that_is_not_an_object(tmp_path):
     (tmp_path / "provenance-record.json").write_text("[1, 2]")
 

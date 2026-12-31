@@ -26,7 +26,7 @@ The `sourcelume-python-plugin` extracts metadata directly from a Python project'
 |---|---|
 | `sourcelume generate` | Generates a `provenance-record.json` spec file from project metadata. |
 | `sourcelume validate` | Validates the spec against the registry's `/records/validate` endpoint. |
-| `sourcelume publish` | Submits the generated spec to the registry (`POST /records`). |
+| `sourcelume publish` | Submits a record to the registry (`POST /records`). |
 
 ---
 
@@ -57,6 +57,25 @@ uv run sourcelume validate . --registry-url http://localhost:8082
 uv run sourcelume publish . --registry-url http://localhost:8082 --token "$REGISTRY_TOKEN"
 ```
 
+### 3. Validate or publish an existing record
+
+Use `--record-file` to select a single record, such as a dataset or training
+record exported by Apache Front Range. Both commands send the original file
+bytes to the registry. Only `publish` stores the record.
+
+```bash
+uv run sourcelume validate --record-file records/corpus.jsonld
+uv run sourcelume validate --record-file records/model.jsonld
+
+# Publish the dataset first so the model's reference resolves on read.
+uv run sourcelume publish --record-file records/corpus.jsonld
+uv run sourcelume publish --record-file records/model.jsonld
+```
+
+Without `--record-file`, both commands read `provenance-record.json` from
+the project directory, which defaults to the current directory. Pass either
+a project directory or `--record-file`.
+
 ---
 
 ## Configuration
@@ -66,6 +85,7 @@ The following configuration options are supported via CLI flags:
 | Parameter | CLI Flag | Description |
 |---|---|---|
 | `overwrite` | `--overwrite` | Allow `generate` to replace an existing record. By default, identical output is reused and a difference stops generation. |
+| `record_file` | `--record-file` | Path to an existing record for `validate` or `publish`. Relative paths start at the current working directory. |
 | `registry_url` | `--registry-url` | URL of the Sourcelume Registry. Default: `http://localhost:8082`. |
 | `token` | `--token` | Bearer token for authentication. |
 | `username` | `--username` | Registry username for HTTP Basic Auth. |

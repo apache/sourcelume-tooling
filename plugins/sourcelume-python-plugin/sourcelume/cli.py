@@ -29,17 +29,28 @@ from .models import ProvenanceRecord
 
 app = typer.Typer(help="Apache Sourcelume Tooling CLI")
 
+ProjectDir = Annotated[Optional[Path], typer.Argument(help="Project directory (defaults to the current directory).")]
+# Collect occurrences so a repeated option cannot silently select the last file.
+RecordFiles = Annotated[Optional[list[Path]], typer.Option("--record-file", help="Path to one JSON or JSON-LD record.")]
+
+
 def get_record_path(project_dir: Path) -> Path:
     return project_dir / "provenance-record.json"
 
 
-def _require_record_file(record_path: Path) -> None:
+def _submission_path(project_dir: Optional[Path], record_files: Optional[list[Path]]) -> Path:
+    if record_files and (project_dir is not None or len(record_files) > 1):
+        raise typer.BadParameter("Specify either PROJECT_DIR or a single --record-file.")
+
+    record_path = record_files[0] if record_files else get_record_path((project_dir or Path(".")).resolve())
     if not record_path.exists():
-        typer.echo(f"Error: {record_path} not found. Run 'generate' first.", err=True)
+        hint = "" if record_files else " Run 'generate' first."
+        typer.echo(f"Error: {record_path} not found.{hint}", err=True)
         raise typer.Exit(code=1)
     if not record_path.is_file():
         typer.echo(f"Error: {record_path} is not a file.", err=True)
         raise typer.Exit(code=1)
+    return record_path
 
 
 def load_submission(record_path: Path) -> bytes:
@@ -168,17 +179,16 @@ def generate(
 
 @app.command()
 def validate(
-    project_dir: Path = typer.Argument(Path("."), help="Directory of the Python project"),
+    project_dir: ProjectDir = None,
     registry_url: str = typer.Option("http://localhost:8082", "--registry-url", "-u", envvar="SOURCELUME_REGISTRY_URL"),
     token: Optional[str] = typer.Option(None, "--token", "-t", envvar="SOURCELUME_REGISTRY_TOKEN"),
     username: Optional[str] = typer.Option(None, "--username", "-n", envvar="SOURCELUME_REGISTRY_USERNAME"),
     password: Optional[str] = typer.Option(None, "--password", "-p", envvar="SOURCELUME_REGISTRY_PASSWORD"),
+    *,
+    record_files: RecordFiles = None,
 ):
-    """Validates the local `provenance-record.json` against the registry."""
-    project_dir = Path(project_dir).resolve()
-    record_path = get_record_path(project_dir)
-
-    _require_record_file(record_path)
+    """Validates a record against the registry. Defaults to PROJECT_DIR/provenance-record.json."""
+    record_path = _submission_path(project_dir, record_files)
 
     typer.echo(f"Validating {record_path} against {registry_url}...")
 
@@ -208,18 +218,17 @@ def validate(
 
 @app.command()
 def publish(
-    project_dir: Path = typer.Argument(Path("."), help="Directory of the Python project"),
+    project_dir: ProjectDir = None,
     registry_url: str = typer.Option("http://localhost:8082", "--registry-url", "-u", envvar="SOURCELUME_REGISTRY_URL"),
     token: Optional[str] = typer.Option(None, "--token", "-t", envvar="SOURCELUME_REGISTRY_TOKEN"),
     username: Optional[str] = typer.Option(None, "--username", "-n", envvar="SOURCELUME_REGISTRY_USERNAME"),
     password: Optional[str] = typer.Option(None, "--password", "-p", envvar="SOURCELUME_REGISTRY_PASSWORD"),
     allow_conflict: bool = typer.Option(False, "--allow-conflict", "-c", envvar="SOURCELUME_ALLOW_CONFLICT"),
+    *,
+    record_files: RecordFiles = None,
 ):
-    """Submits the local `provenance-record.json` to the registry."""
-    project_dir = Path(project_dir).resolve()
-    record_path = get_record_path(project_dir)
-
-    _require_record_file(record_path)
+    """Submits a record to the registry. Defaults to PROJECT_DIR/provenance-record.json."""
+    record_path = _submission_path(project_dir, record_files)
 
     typer.echo(f"Publishing {record_path} to {registry_url}...")
 

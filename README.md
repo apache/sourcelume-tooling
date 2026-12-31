@@ -63,7 +63,7 @@ dry run.
 
 | Plugin | Validate or publish an existing record | Deliberately replace the output |
 |---|---|---|
-| Python | Run `sourcelume validate` or `sourcelume publish` in the directory containing `provenance-record.json` | `sourcelume generate --overwrite` |
+| Python | Pass `--record-file path/to/record.jsonld` to `sourcelume validate` or `sourcelume publish` | `sourcelume generate --overwrite` |
 | Maven | Pass `-Dsourcelume.recordFile=path/to/record.json` to `validate` or `publish` | `mvn sourcelume:generate -Dsourcelume.overwrite=true` |
 | CMake | Use `RECORD_FILE` with `sourcelume_validate()` or `sourcelume_publish()` | From the build directory, run `cmake -DSOURCELUME_OVERWRITE=ON -P sourcelume/run_generate.cmake` |
 
@@ -84,7 +84,7 @@ The `sourcelume-python-plugin` extracts metadata directly from a project's `pypr
 |---|---|---|
 | `sourcelume generate` | Generates a `provenance-record.json` spec file from project metadata. | - |
 | `sourcelume validate` | Validates the spec against the registry's `/records/validate` endpoint. | - |
-| `sourcelume publish` | Submits the generated spec to the registry (`POST /records`). | - |
+| `sourcelume publish` | Submits a record to the registry (`POST /records`). | - |
 | `sourcelume help` | Displays help and configuration options for the plugin. | - |
 
 ---
