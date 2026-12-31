@@ -220,6 +220,18 @@ def test_reject_unusable_distribution(tmp_path, model, distribution):
     assert "download=1" not in result.output
 
 
+@pytest.mark.parametrize("directory", [False, True], ids=["file", "directory"])
+def test_reject_symlink_as_artifact(tmp_path, model, directory):
+    weights = model / "model.bin"
+    weights.write_bytes(b"weights")
+    link = tmp_path / "link"
+    link.symlink_to(model if directory else weights, target_is_directory=directory)
+
+    result = verify(tmp_path, link, [entry(weights.name, b"weights")])
+    assert result.exit_code == 1
+    assert "symbolic link" in result.output
+
+
 def test_reject_external_link(tmp_path, model):
     outside = tmp_path / "outside"
     outside.write_bytes(b"secret")

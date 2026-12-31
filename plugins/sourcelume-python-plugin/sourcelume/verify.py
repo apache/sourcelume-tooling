@@ -112,6 +112,8 @@ def verify_artifact(record_file: Path, artifact: Path) -> tuple[int, list[str]]:
     record = _read_object(record_file)
     if record.get("type") not in ("TrainingProvenanceRecord", "ProvenanceRecord"):
         raise ValueError("Expected a TrainingProvenanceRecord or ProvenanceRecord.")
+    if artifact.is_symlink():
+        raise ValueError(f"Cannot verify a symbolic link: {artifact}")
     single = artifact.is_file()
     if not single and not artifact.is_dir():
         raise ValueError(f"Artifact not found: {artifact}")
