@@ -82,6 +82,7 @@ The `sourcelume-python-plugin` extracts metadata directly from a project's `pypr
 
 | Goal | Description | Default Lifecycle Phase |
 |---|---|---|
+| [`sourcelume verify`](plugins/sourcelume-python-plugin/README.md#offline-verification) | Checks local files against the SHA-256 digests in a record, offline. | - |
 | `sourcelume generate` | Generates a `provenance-record.json` spec file from project metadata. | - |
 | `sourcelume validate` | Validates the spec against the registry's `/records/validate` endpoint. | - |
 | `sourcelume publish` | Submits a record to the registry (`POST /records`). | - |
