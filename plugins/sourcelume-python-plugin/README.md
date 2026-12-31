@@ -24,6 +24,7 @@ The `sourcelume-python-plugin` extracts metadata directly from a Python project'
 
 | Goal | Description |
 |---|---|
+| `sourcelume verify` | Checks local files against the SHA-256 digests in a record, offline. |
 | `sourcelume generate` | Generates a `provenance-record.json` spec file from project metadata. |
 | `sourcelume validate` | Validates the spec against the registry's `/records/validate` endpoint. |
 | `sourcelume publish` | Submits the generated spec to the registry (`POST /records`). |
@@ -73,6 +74,34 @@ The following configuration options are supported via CLI flags:
 | `allow_conflict`| `--allow-conflict`| Warn and exit with code 0 on HTTP 409. The existing record stays unchanged. |
 
 ---
+
+## Offline verification
+
+Use a local training or dataset record with a non-empty `distribution`. Each entry
+must have a `contentUrl` and a `sha256`. For a Front Range export, set `contentUrls`
+in the model metadata for every weight file, shard and index you want to distribute.
+
+```bash
+uv run sourcelume verify --record-file records/model.jsonld --artifact ./model
+uv run sourcelume verify --record-file records/corpus.jsonld --artifact ./data.jsonl
+```
+
+- A single file requires exactly one entry. The local file can be renamed.
+- For a directory, the longest shared directory prefix of the decoded URL paths
+  maps to `--artifact`. URLs ending in `/release/unet/model.bin` and
+  `/release/vae/model.bin` therefore require `unet/model.bin` and `vae/model.bin`.
+  With one URL, its file must be at the root. Duplicate relative paths, symbolic
+  links, missing files and digest mismatches fail verification.
+- A training record checked against a directory must cover all detected weights
+  (`.safetensors`, `.bin`, `.gguf`, `.pt`, `.pth`, `.ckpt`, `.onnx`), any
+  `.safetensors.index.json` or `.bin.index.json` files and the shards named
+  in each index. File type detection ignores case. Paths must match the record
+  exactly, including case. Shards must be alongside their index. Other unlisted
+  files appear as `Not checked`.
+
+The command never downloads files or contacts the registry. Exit code 0 means the
+covered files match the supplied record. Schema validation, publisher identity
+and signatures are outside this check.
 
 ## Building and Testing
 

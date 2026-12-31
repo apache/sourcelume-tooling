@@ -26,6 +26,7 @@ from pydantic import ValidationError
 from .generator import SourcelumeGenerator
 from .client import SourcelumeClient
 from .models import ProvenanceRecord
+from .verify import verify_artifact
 
 app = typer.Typer(help="Apache Sourcelume Tooling CLI")
 
@@ -260,6 +261,25 @@ def publish(
             raise typer.Exit(code=1)
     finally:
         client.close()
+
+
+@app.command()
+def verify(
+    record_file: Annotated[list[Path], typer.Option("--record-file", metavar="FILE", help="Local Sourcelume record.")],
+    artifact: Annotated[list[Path], typer.Option("--artifact", metavar="PATH", help="Local file or directory to check.")],
+):
+    """Check distribution SHA-256 digests offline. No registry or downloads."""
+    if len(record_file) != 1 or len(artifact) != 1:
+        raise typer.BadParameter("Specify --record-file and --artifact exactly once each.")
+    try:
+        count, unchecked = verify_artifact(record_file[0], artifact[0])
+    except (ValueError, OSError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    for name in unchecked:
+        typer.echo(f"Not checked: {name}", err=True)
+    typer.echo(f"SHA-256 matched for {count} {'file' if count == 1 else 'files'} in distribution.")
 
 
 if __name__ == "__main__":
