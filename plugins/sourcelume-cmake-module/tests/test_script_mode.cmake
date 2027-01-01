@@ -44,6 +44,9 @@ execute_process(
         -DSOURCELUME_VERSION=3.0.0
         -DSOURCELUME_OUTPUT_FILE=${OUT_FILE}
         -DSOURCELUME_LICENSE=MIT
+        -DSOURCELUME_LICENSE_SCOPE=code
+        -DSOURCELUME_CUSTODY_AGENT=https://example.org/agents/ci
+        -DSOURCELUME_CUSTODY_ACTION=ci_script_build
         -P "${MODULE_FILE}"
     RESULT_VARIABLE _RES_GEN
 )
@@ -62,9 +65,57 @@ if(NOT REC_LIC STREQUAL "https://spdx.org/licenses/MIT.html")
     message(FATAL_ERROR "Expected MIT license IRI, got: ${REC_LIC}")
 endif()
 
+string(JSON REC_SCOPE GET "${_GEN_JSON}" "licenseScope")
+if(NOT REC_SCOPE STREQUAL "code")
+    message(FATAL_ERROR "Expected licenseScope 'code', got: ${REC_SCOPE}")
+endif()
+
+string(JSON REC_AGENT GET "${_GEN_JSON}" "custodyChain" 0 "agent")
+if(NOT REC_AGENT STREQUAL "https://example.org/agents/ci")
+    message(FATAL_ERROR "Expected custody agent 'https://example.org/agents/ci', got: ${REC_AGENT}")
+endif()
+
+string(JSON REC_ACTION GET "${_GEN_JSON}" "custodyChain" 0 "action")
+if(NOT REC_ACTION STREQUAL "ci_script_build")
+    message(FATAL_ERROR "Expected custody action 'ci_script_build', got: ${REC_ACTION}")
+endif()
+
 file(SHA256 "${source}" after)
 if(NOT after STREQUAL original)
     message(FATAL_ERROR "Generation modified the linked source record")
+endif()
+
+# Validate and publish must forward SOURCELUME_FAIL_ON_ERROR=OFF in script mode.
+execute_process(
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCELUME_ACTION=validate
+        -DSOURCELUME_REGISTRY_URL=http://127.0.0.1:1
+        -DSOURCELUME_RECORD_FILE=${OUT_FILE}
+        -DSOURCELUME_FAIL_ON_ERROR=OFF
+        -P "${MODULE_FILE}"
+    RESULT_VARIABLE _RES_VAL
+    OUTPUT_VARIABLE _VAL_OUT
+    ERROR_VARIABLE _VAL_ERR
+)
+if(NOT _RES_VAL EQUAL 0 OR NOT _VAL_ERR MATCHES "CMake Warning"
+    OR NOT _VAL_ERR MATCHES "(Failed to connect to registry|Validation failed with HTTP)")
+    message(FATAL_ERROR "Expected validate with FAIL_ON_ERROR=OFF to warn and exit 0 (rc=${_RES_VAL})\n${_VAL_ERR}")
+endif()
+
+execute_process(
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCELUME_ACTION=publish
+        -DSOURCELUME_REGISTRY_URL=http://127.0.0.1:1
+        -DSOURCELUME_RECORD_FILE=${OUT_FILE}
+        -DSOURCELUME_FAIL_ON_ERROR=OFF
+        -P "${MODULE_FILE}"
+    RESULT_VARIABLE _RES_PUB
+    OUTPUT_VARIABLE _PUB_OUT
+    ERROR_VARIABLE _PUB_ERR
+)
+if(NOT _RES_PUB EQUAL 0 OR NOT _PUB_ERR MATCHES "CMake Warning"
+    OR NOT _PUB_ERR MATCHES "(Failed to connect to registry|Publish failed with HTTP)")
+    message(FATAL_ERROR "Expected publish with FAIL_ON_ERROR=OFF to warn and exit 0 (rc=${_RES_PUB})\n${_PUB_ERR}")
 endif()
 
 file(REMOVE_RECURSE "${TEST_TMP_DIR}")
