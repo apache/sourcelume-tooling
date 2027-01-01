@@ -135,5 +135,44 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -DSOURCELUME_OVERWRITE=ON -P sourcelu
 file(READ "${record}" replaced)
 expect_in("${replaced}" "2021-01-01T00:00:00Z" "explicit replacement")
 
+# 7. Special CMake characters in option values must survive round-trip through
+# generated helper scripts without syntax errors, splitting, or variable expansion.
+set(special_dir "${TEST_TMP_DIR}/special")
+file(WRITE "${special_dir}/CMakeLists.txt"
+"cmake_minimum_required(VERSION 3.19)
+project(special VERSION 1.0.0 LANGUAGES NONE)
+include(\"${MODULE_FILE}\")
+" [=[sourcelume_enable(
+    LICENSE MIT
+    CREATOR_NAME "Acme \"Labs\"; \${PROJECT_NAME} \\ core"
+    LICENSE_NOTE "Dual-licensed; see \"NOTICE\" \\ \${CMAKE_VERSION}"
+    TOKEN "tok\"en;\${NOT_EXPANDED}\\"
+    DRY_RUN TRUE
+)
+]=])
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -S "${special_dir}" -B "${special_dir}/build"
+    COMMAND_ERROR_IS_FATAL ANY
+)
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" --build "${special_dir}/build" --target sourcelume_generate
+    COMMAND_ERROR_IS_FATAL ANY
+)
+file(READ "${special_dir}/build/sourcelume/provenance-record.json" special_json)
+string(JSON actual_creator GET "${special_json}" "creator" 0 "name")
+set(expected_creator "Acme \"Labs\"; \${PROJECT_NAME} \\ core")
+if(NOT actual_creator STREQUAL expected_creator)
+    message(FATAL_ERROR "Expected creator '${expected_creator}', got '${actual_creator}'")
+endif()
+string(JSON actual_note GET "${special_json}" "licenseNote")
+set(expected_note "Dual-licensed; see \"NOTICE\" \\ \${CMAKE_VERSION}")
+if(NOT actual_note STREQUAL expected_note)
+    message(FATAL_ERROR "Expected licenseNote '${expected_note}', got '${actual_note}'")
+endif()
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" --build "${special_dir}/build" --target sourcelume_validate sourcelume_publish
+    COMMAND_ERROR_IS_FATAL ANY
+)
+
 file(REMOVE_RECURSE "${TEST_TMP_DIR}")
 message(STATUS "sourcelume_enable option assertions passed!")

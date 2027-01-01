@@ -80,6 +80,24 @@ function(_sourcelume_escape_json INPUT_STR OUTPUT_VAR)
     set(${OUTPUT_VAR} "${_ESC}" PARENT_SCOPE)
 endfunction()
 
+# Quote a value as a safe CMake string argument for generated helper scripts.
+function(_sourcelume_quote_cmake INPUT_STR OUTPUT_VAR)
+    string(REPLACE "\\" "\\\\" _ESC "${INPUT_STR}")
+    string(REPLACE "\"" "\\\"" _ESC "${_ESC}")
+    string(REPLACE "\$" "\\\$" _ESC "${_ESC}")
+    set(${OUTPUT_VAR} "\"${_ESC}\"" PARENT_SCOPE)
+endfunction()
+
+# Append a keyword and safely quoted value if the value is non-empty.
+function(_sourcelume_append_arg OUT_VAR KEY VALUE)
+    if(NOT "${VALUE}" STREQUAL "")
+        _sourcelume_quote_cmake("${VALUE}" _Q_VAL)
+        set(_CUR "${${OUT_VAR}}")
+        string(APPEND _CUR "\n    ${KEY} ${_Q_VAL}")
+        set(${OUT_VAR} "${_CUR}" PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(_sourcelume_verdict BODY KEY EXPECTED_TYPE OUTPUT_VAR)
     set(${OUTPUT_VAR} "" PARENT_SCOPE)
 
@@ -324,7 +342,7 @@ function(sourcelume_generate)
         ADDED
         CONTENT_CREATED
     )
-    cmake_parse_arguments(SL "${options}" "${oneValueArgs}" "" ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 0 SL "${options}" "${oneValueArgs}" "")
 
     # Resolve Project / Target name
     if(NOT SL_PROJECT_NAME)
@@ -555,7 +573,7 @@ function(sourcelume_validate)
         RECORD_FILE
         FAIL_ON_ERROR
     )
-    cmake_parse_arguments(SL "${options}" "${oneValueArgs}" "" ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 0 SL "${options}" "${oneValueArgs}" "")
 
     # Resolve Registry URL
     if(NOT SL_REGISTRY_URL)
@@ -664,7 +682,7 @@ function(sourcelume_publish)
         RECORD_FILE
         FAIL_ON_ERROR
     )
-    cmake_parse_arguments(SL "${options}" "${oneValueArgs}" "" ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 0 SL "${options}" "${oneValueArgs}" "")
 
     # Resolve Registry URL
     if(NOT SL_REGISTRY_URL)
@@ -887,50 +905,53 @@ function(sourcelume_enable)
         endif()
     endforeach()
 
+    _sourcelume_quote_cmake("${MODULE_FILE}" _Q_MODULE_FILE)
+    _sourcelume_quote_cmake("${SL_OUTPUT_FILE}" _Q_OUTPUT_FILE)
+
+    set(_SL_GEN_ARGS "")
+    _sourcelume_append_arg(_SL_GEN_ARGS PROJECT_NAME "${SL_PROJECT_NAME}")
+    _sourcelume_append_arg(_SL_GEN_ARGS OUTPUT_FILE "${SL_OUTPUT_FILE}")
+    _sourcelume_append_arg(_SL_GEN_ARGS RECORD_ID "${SL_RECORD_ID}")
+    _sourcelume_append_arg(_SL_GEN_ARGS DATASET_IDENTIFIER "${SL_DATASET_IDENTIFIER}")
+    _sourcelume_append_arg(_SL_GEN_ARGS DATASET_NAME "${SL_DATASET_NAME}")
+    _sourcelume_append_arg(_SL_GEN_ARGS VERSION "${SL_VERSION}")
+    _sourcelume_append_arg(_SL_GEN_ARGS LICENSE "${SL_LICENSE}")
+    _sourcelume_append_arg(_SL_GEN_ARGS LICENSE_CATEGORY "${SL_LICENSE_CATEGORY}")
+    _sourcelume_append_arg(_SL_GEN_ARGS LICENSE_NOTE "${SL_LICENSE_NOTE}")
+    _sourcelume_append_arg(_SL_GEN_ARGS LICENSE_SCOPE "${SL_LICENSE_SCOPE}")
+    _sourcelume_append_arg(_SL_GEN_ARGS ORIGIN "${SL_ORIGIN}")
+    _sourcelume_append_arg(_SL_GEN_ARGS CREATOR_NAME "${SL_CREATOR_NAME}")
+    _sourcelume_append_arg(_SL_GEN_ARGS CREATOR_TYPE "${SL_CREATOR_TYPE}")
+    _sourcelume_append_arg(_SL_GEN_ARGS CREATOR_ROLE "${SL_CREATOR_ROLE}")
+    _sourcelume_append_arg(_SL_GEN_ARGS CUSTODY_AGENT "${SL_CUSTODY_AGENT}")
+    _sourcelume_append_arg(_SL_GEN_ARGS CUSTODY_ACTION "${SL_CUSTODY_ACTION}")
+
+    set(_SL_AUTH_ARGS "")
+    _sourcelume_append_arg(_SL_AUTH_ARGS REGISTRY_URL "${SL_REGISTRY_URL}")
+    _sourcelume_append_arg(_SL_AUTH_ARGS USERNAME "${SL_USERNAME}")
+    _sourcelume_append_arg(_SL_AUTH_ARGS PASSWORD "${SL_PASSWORD}")
+    _sourcelume_append_arg(_SL_AUTH_ARGS TOKEN "${SL_TOKEN}")
+
     # Generate Script
     _sourcelume_write_file("${GEN_SCRIPT}" "
-include(\"${MODULE_FILE}\")
-sourcelume_generate(
-    PROJECT_NAME \"${SL_PROJECT_NAME}\"
-    OUTPUT_FILE \"${SL_OUTPUT_FILE}\"
-    RECORD_ID \"${SL_RECORD_ID}\"
-    DATASET_IDENTIFIER \"${SL_DATASET_IDENTIFIER}\"
-    DATASET_NAME \"${SL_DATASET_NAME}\"
-    VERSION \"${SL_VERSION}\"
-    LICENSE \"${SL_LICENSE}\"
-    LICENSE_CATEGORY \"${SL_LICENSE_CATEGORY}\"
-    LICENSE_NOTE \"${SL_LICENSE_NOTE}\"
-    LICENSE_SCOPE \"${SL_LICENSE_SCOPE}\"
-    ORIGIN \"${SL_ORIGIN}\"
-    CREATOR_NAME \"${SL_CREATOR_NAME}\"
-    CREATOR_TYPE \"${SL_CREATOR_TYPE}\"
-    CREATOR_ROLE \"${SL_CREATOR_ROLE}\"
-    CUSTODY_AGENT \"${SL_CUSTODY_AGENT}\"
-    CUSTODY_ACTION \"${SL_CUSTODY_ACTION}\"
+include(${_Q_MODULE_FILE})
+sourcelume_generate(${_SL_GEN_ARGS}
 )
 ")
 
     # Validate Script
     _sourcelume_write_file("${VAL_SCRIPT}" "
-include(\"${MODULE_FILE}\")
-sourcelume_validate(
-    REGISTRY_URL \"${SL_REGISTRY_URL}\"
-    USERNAME \"${SL_USERNAME}\"
-    PASSWORD \"${SL_PASSWORD}\"
-    TOKEN \"${SL_TOKEN}\"
-    RECORD_FILE \"${SL_OUTPUT_FILE}\"${_SL_RUN_ARGS}
+include(${_Q_MODULE_FILE})
+sourcelume_validate(${_SL_AUTH_ARGS}
+    RECORD_FILE ${_Q_OUTPUT_FILE}${_SL_RUN_ARGS}
 )
 ")
 
     # Publish Script
     _sourcelume_write_file("${PUB_SCRIPT}" "
-include(\"${MODULE_FILE}\")
-sourcelume_publish(
-    REGISTRY_URL \"${SL_REGISTRY_URL}\"
-    USERNAME \"${SL_USERNAME}\"
-    PASSWORD \"${SL_PASSWORD}\"
-    TOKEN \"${SL_TOKEN}\"
-    RECORD_FILE \"${SL_OUTPUT_FILE}\"${_SL_PUBLISH_ARGS}
+include(${_Q_MODULE_FILE})
+sourcelume_publish(${_SL_AUTH_ARGS}
+    RECORD_FILE ${_Q_OUTPUT_FILE}${_SL_PUBLISH_ARGS}
 )
 ")
 
