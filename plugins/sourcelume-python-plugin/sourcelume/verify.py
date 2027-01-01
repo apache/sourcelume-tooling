@@ -39,6 +39,8 @@ def _unique_keys(pairs):
 
 
 def _read_object(path: Path) -> dict:
+    if path.is_symlink():
+        raise ValueError(f"Cannot verify a symbolic link: {path}")
     if not path.is_file():
         raise ValueError(f"Not a regular file: {path}")
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)

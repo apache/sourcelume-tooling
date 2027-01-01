@@ -232,6 +232,22 @@ def test_reject_symlink_as_artifact(tmp_path, model, directory):
     assert "symbolic link" in result.output
 
 
+def test_reject_symlink_as_record_file(tmp_path, model):
+    weights = model / "model.bin"
+    weights.write_bytes(b"weights")
+    target = tmp_path / "target-record.jsonld"
+    target.write_text(json.dumps({
+        "type": "TrainingProvenanceRecord",
+        "distribution": [entry(weights.name, b"weights")],
+    }))
+    link = tmp_path / "record-link.jsonld"
+    link.symlink_to(target)
+
+    result = CliRunner().invoke(app, ["verify", "--record-file", str(link), "--artifact", str(weights)])
+    assert result.exit_code == 1
+    assert "symbolic link" in result.output
+
+
 def test_reject_external_link(tmp_path, model):
     outside = tmp_path / "outside"
     outside.write_bytes(b"secret")
