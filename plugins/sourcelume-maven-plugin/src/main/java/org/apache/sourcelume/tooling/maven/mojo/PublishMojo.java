@@ -24,6 +24,8 @@ import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.sourcelume.tooling.maven.client.SourcelumeClient;
 import org.apache.sourcelume.tooling.maven.client.SourcelumeResponse;
 
+import java.util.List;
+
 /**
  * Generates and publishes (submits) an Apache Sourcelume Provenance Record to the configured Sourcelume Registry.
  */
@@ -58,9 +60,11 @@ public class PublishMojo extends AbstractSourcelumeMojo {
         try {
             SourcelumeResponse response = client.publish(json);
             if (response.isSuccess() && response.isIncomplete()) {
+                List<String> issues = response.getValidationIssues();
                 String errorMsg = "The registry stored the record as INCOMPLETE; fix these issues and publish again:"
-                    + System.lineSeparator() + "  - "
-                    + String.join(System.lineSeparator() + "  - ", response.getValidationIssues());
+                    + (issues.isEmpty()
+                        ? ""
+                        : System.lineSeparator() + "  - " + String.join(System.lineSeparator() + "  - ", issues));
                 if (failOnError) {
                     throw new MojoFailureException(errorMsg);
                 } else {
