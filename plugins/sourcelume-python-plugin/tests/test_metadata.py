@@ -236,3 +236,30 @@ authors = [{ email = "someone@example.org" }]
     record = MetadataExtractor(str(tmp_path)).extract()
 
     assert record.creator is None
+
+
+def test_authors_with_non_string_name_are_skipped(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[project]
+name = "bad-author-pkg"
+version = "1.0.0"
+authors = [{ name = 123 }, { name = "Jane Doe" }]
+"""
+    )
+
+    record = MetadataExtractor(str(tmp_path)).extract()
+
+    assert record.creator is not None
+    assert [creator.name for creator in record.creator] == ["Jane Doe"]
+
+
+def test_malformed_pyproject_logs_warning_and_returns_draft(tmp_path, caplog):
+    (tmp_path / "pyproject.toml").write_text("[project\nname = 'broken'\n")
+
+    with caplog.at_level("WARNING", logger="sourcelume.metadata"):
+        record = MetadataExtractor(str(tmp_path)).extract()
+
+    assert record.name is None
+    assert record.version is None
+    assert any("Failed to parse" in rec.message for rec in caplog.records)
