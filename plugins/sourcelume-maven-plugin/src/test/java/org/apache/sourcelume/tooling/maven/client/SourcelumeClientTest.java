@@ -155,4 +155,15 @@ class SourcelumeClientTest {
         assertThat(response.isValidationError()).isTrue();
         assertThat(response.getStatusCode()).isEqualTo(422);
     }
+
+    @Test
+    void shouldStripMultipleTrailingSlashesFromRegistryUrl() throws Exception {
+        SourcelumeClient client = SourcelumeClient.builder()
+            .registryUrl(serverUrl + "///  ")
+            .build();
+
+        assertThat(client.getRegistryUrl()).isEqualTo(serverUrl);
+        SourcelumeResponse response = client.validate("{\"type\":\"ProvenanceRecord\"}");
+        assertThat(response.isValidationSuccessful()).isTrue();
+    }
 }
