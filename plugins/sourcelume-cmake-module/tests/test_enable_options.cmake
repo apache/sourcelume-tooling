@@ -64,7 +64,7 @@ foreach(_kw DRY_RUN FAIL_ON_ERROR ALLOW_CONFLICT)
 endforeach()
 
 # 2. Documented form with values.
-configure_with(values "DRY_RUN TRUE FAIL_ON_ERROR FALSE ALLOW_CONFLICT TRUE TOKEN test-token")
+configure_with(values "DRY_RUN TRUE FAIL_ON_ERROR FALSE ALLOW_CONFLICT TRUE")
 expect_in("${VAL}" "DRY_RUN" "run_validate.cmake (values)")
 expect_in("${VAL}" "FAIL_ON_ERROR \"FALSE\"" "run_validate.cmake (values)")
 expect_not_in("${VAL}" "ALLOW_CONFLICT" "run_validate.cmake (values)")
@@ -146,7 +146,6 @@ include(\"${MODULE_FILE}\")
     LICENSE MIT
     CREATOR_NAME "Acme \"Labs\"; \${PROJECT_NAME} \\ core"
     LICENSE_NOTE "Dual-licensed; see \"NOTICE\" \\ \${CMAKE_VERSION}"
-    TOKEN "tok\"en;\${NOT_EXPANDED}\\"
     DRY_RUN TRUE
 )
 ]=])
@@ -173,6 +172,62 @@ execute_process(
     COMMAND "${CMAKE_COMMAND}" --build "${special_dir}/build" --target sourcelume_validate sourcelume_publish
     COMMAND_ERROR_IS_FATAL ANY
 )
+
+# 8. Credentials are never written to disk: sourcelume_enable() rejects them and
+# the targets read them from the environment when they run.
+foreach(_kw TOKEN PASSWORD)
+    set(_dir "${TEST_TMP_DIR}/reject_${_kw}")
+    file(WRITE "${_dir}/CMakeLists.txt"
+        "cmake_minimum_required(VERSION 3.19)\n"
+        "project(reject VERSION 1.0.0 LANGUAGES NONE)\n"
+        "include(\"${MODULE_FILE}\")\n"
+        "sourcelume_enable(${_kw} s3cr3t-value)\n")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -S "${_dir}" -B "${_dir}/build"
+        RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err
+    )
+    if(_rc EQUAL 0)
+        message(FATAL_ERROR "Expected sourcelume_enable(${_kw} ...) to fail")
+    endif()
+    expect_in("${_err}" "SOURCELUME_REGISTRY_${_kw}" "error for ${_kw}")
+    expect_not_in("${_out}${_err}" "s3cr3t-value" "output for ${_kw}")
+endforeach()
+
+if(NOT CMAKE_HOST_WIN32)
+    configure_with(runtime "USERNAME ci-user LICENSE MIT CREATOR_NAME Example")
+    set(_build "${TEST_TMP_DIR}/runtime/build")
+    set(_curl_log "${TEST_TMP_DIR}/runtime/curl-args.txt")
+    set(_fake_curl "${TEST_TMP_DIR}/runtime/curl.sh")
+    file(WRITE "${_fake_curl}"
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '${_curl_log}'\n"
+        "printf '{\"recordStatus\":\"VALIDATED\"}\\n201'\n")
+    file(CHMOD "${_fake_curl}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" --build "${_build}" --target sourcelume_generate
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+    foreach(_auth "SOURCELUME_REGISTRY_TOKEN=s3cr3t-token|Authorization: Bearer s3cr3t-token"
+                  "SOURCELUME_REGISTRY_PASSWORD=s3cr3t-password|ci-user:s3cr3t-password")
+        string(REPLACE "|" ";" _auth "${_auth}")
+        list(GET _auth 0 _env)
+        list(GET _auth 1 _sent)
+        file(REMOVE "${_curl_log}")
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -E env --unset=SOURCELUME_REGISTRY_TOKEN "${_env}"
+                "${CMAKE_COMMAND}" "-DCURL_EXECUTABLE=${_fake_curl}" -P "${_build}/sourcelume/run_publish.cmake"
+            COMMAND_ERROR_IS_FATAL ANY
+        )
+        file(READ "${_curl_log}" _args)
+        expect_in("${_args}" "${_sent}" "curl arguments with ${_env}")
+    endforeach()
+    file(GLOB_RECURSE _files "${_build}/*")
+    foreach(_file IN LISTS _files)
+        file(STRINGS "${_file}" _hits REGEX "s3cr3t")
+        if(_hits)
+            message(FATAL_ERROR "Credential written to ${_file}")
+        endif()
+    endforeach()
+endif()
 
 file(REMOVE_RECURSE "${TEST_TMP_DIR}")
 message(STATUS "sourcelume_enable option assertions passed!")

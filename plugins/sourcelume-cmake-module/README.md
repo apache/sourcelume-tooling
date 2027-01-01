@@ -157,6 +157,12 @@ cmake -DSOURCELUME_ACTION=generate \
 
 ## Configuration Reference
 
+`sourcelume_enable()` does not accept `PASSWORD` or `TOKEN`: the helper scripts
+it generates would store them in the build directory. Set
+`SOURCELUME_REGISTRY_PASSWORD` or `SOURCELUME_REGISTRY_TOKEN` when running the
+target. Direct calls to `sourcelume_validate()` and `sourcelume_publish()` still
+take both parameters.
+
 | Parameter | Environment Variable | Default Value | Description |
 |---|---|---|---|
 | `REGISTRY_URL` | `SOURCELUME_REGISTRY_URL` | `http://localhost:8082` | URL of the Sourcelume Registry. |
