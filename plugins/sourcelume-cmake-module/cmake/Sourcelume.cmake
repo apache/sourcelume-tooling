@@ -44,13 +44,18 @@ Functions
       [CUSTODY_ACTION <action>]
       [REGISTRY_URL <url>]
       [USERNAME <username>]
-      [PASSWORD <password>]
-      [TOKEN <token>]
       [OUTPUT_FILE <path>]
       [FAIL_ON_ERROR <TRUE|FALSE>]
       [DRY_RUN <TRUE|FALSE>]
       [ALLOW_CONFLICT <TRUE|FALSE>]
   )
+
+``sourcelume_enable()`` rejects ``PASSWORD`` and ``TOKEN``, because the helper
+scripts it generates would store them in the build directory. The targets read
+``SOURCELUME_REGISTRY_PASSWORD`` and ``SOURCELUME_REGISTRY_TOKEN`` from the
+environment when they run.
+
+::
 
   sourcelume_generate(...)
   sourcelume_validate(...)
@@ -835,6 +840,15 @@ function(sourcelume_enable)
     )
     cmake_parse_arguments(PARSE_ARGV 0 SL "${options}" "${oneValueArgs}" "")
 
+    # The generated scripts would keep these on disk. The values are not echoed.
+    foreach(_secret PASSWORD TOKEN)
+        if(NOT "${SL_${_secret}}" STREQUAL "")
+            message(FATAL_ERROR "[Sourcelume] sourcelume_enable() does not accept ${_secret}: "
+                "it would be written to the build directory. Set the environment variable "
+                "SOURCELUME_REGISTRY_${_secret} when running the target.")
+        endif()
+    endforeach()
+
     # DRY_RUN, FAIL_ON_ERROR and ALLOW_CONFLICT take TRUE|FALSE; a bare keyword
     # means TRUE, an empty value means not set (PARSE_ARGV keeps "" as a value).
     # The generated scripts run under cmake -P, so the choices are written into
@@ -929,8 +943,6 @@ function(sourcelume_enable)
     set(_SL_AUTH_ARGS "")
     _sourcelume_append_arg(_SL_AUTH_ARGS REGISTRY_URL "${SL_REGISTRY_URL}")
     _sourcelume_append_arg(_SL_AUTH_ARGS USERNAME "${SL_USERNAME}")
-    _sourcelume_append_arg(_SL_AUTH_ARGS PASSWORD "${SL_PASSWORD}")
-    _sourcelume_append_arg(_SL_AUTH_ARGS TOKEN "${SL_TOKEN}")
 
     # Generate Script
     _sourcelume_write_file("${GEN_SCRIPT}" "
