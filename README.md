@@ -141,10 +141,10 @@ with a warning. The same applies to other registry failures when Maven's
 ## Building and Testing
 
 Prerequisites:
-- Java 17+
+- Java 21+
 - Maven 3.9+
 - CMake 3.19+
-- Python 3.9+
+- Python 3.11+
 
 ### Maven Tooling
 ```bash
