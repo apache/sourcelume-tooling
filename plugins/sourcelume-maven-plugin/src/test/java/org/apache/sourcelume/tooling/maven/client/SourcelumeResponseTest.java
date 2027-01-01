@@ -35,6 +35,17 @@ class SourcelumeResponseTest {
     }
 
     @Test
+    void testIncompleteAnswerHandlesRawJsonArrayIssues() {
+        SourcelumeResponse response = SourcelumeResponse.success(201,
+            "{\"recordStatus\":\"INCOMPLETE\",\"validationIssues\":"
+                + "[{\"path\":\"/creator\",\"message\":\"must not be empty\"},\"plain message\"]}");
+
+        assertThat(response.isIncomplete()).isTrue();
+        assertThat(response.getValidationIssues())
+            .containsExactly("/creator: must not be empty", "plain message");
+    }
+
+    @Test
     void testValidatedResubmissionSucceeds() {
         SourcelumeResponse response = SourcelumeResponse.success(200, "{\"recordStatus\":\"VALIDATED\"}");
 

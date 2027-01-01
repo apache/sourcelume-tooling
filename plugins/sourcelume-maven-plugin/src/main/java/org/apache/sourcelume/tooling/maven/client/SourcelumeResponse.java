@@ -101,24 +101,39 @@ public class SourcelumeResponse {
     }
 
     /**
-     * The validation issues as {@code path: message} lines. The registry sends
-     * {@code validationIssues} as a JSON array inside a string.
+     * The validation issues as {@code path: message} lines. Handles both a JSON
+     * array encoded inside a string (as sent by the registry) and a raw JSON array.
      */
     public List<String> getValidationIssues() {
-        String issues = textField("validationIssues");
         List<String> lines = new ArrayList<>();
-        if (issues == null) {
+        if (fields == null) {
             return lines;
         }
-        JsonNode array = parse(issues);
-        if (array == null || !array.isArray()) {
-            lines.add(issues);
+        JsonNode node = fields.get("validationIssues");
+        if (node == null || node.isNull()) {
+            return lines;
+        }
+        JsonNode array;
+        if (node.isTextual()) {
+            String issues = node.textValue();
+            array = parse(issues);
+            if (array == null || !array.isArray()) {
+                lines.add(issues);
+                return lines;
+            }
+        } else if (node.isArray()) {
+            array = node;
+        } else {
             return lines;
         }
         for (JsonNode issue : array) {
-            String path = issue.path("path").asText("");
-            String message = issue.path("message").asText(issue.toString());
-            lines.add(path.isEmpty() ? message : path + ": " + message);
+            if (issue.isObject()) {
+                String path = issue.path("path").asText("");
+                String message = issue.path("message").asText(issue.toString());
+                lines.add(path.isEmpty() ? message : path + ": " + message);
+            } else {
+                lines.add(issue.isTextual() ? issue.textValue() : issue.toString());
+            }
         }
         return lines;
     }
