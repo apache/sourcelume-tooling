@@ -44,8 +44,8 @@ class MetadataExtractor:
                 try:
                     data = tomlkit.parse(f.read())
                     self._apply_toml_metadata(data, record_data)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to parse %s: %s", self.pyproject_path, exc)
 
         # Apply fallbacks/defaults if necessary
         self._apply_fallbacks(record_data)
@@ -148,7 +148,9 @@ class MetadataExtractor:
         creators = []
         for author in authors:
             if isinstance(author, dict):
-                name = author.get("name", "")
+                name = author.get("name")
+                if not isinstance(name, str) or not name.strip():
+                    continue
                 email = author.get("email")
                 org_type = "schema:Organization" if "foundation" in name.lower() or "group" in name.lower() or "team" in name.lower() else "schema:Person"
                 creators.append(Creator(type=org_type, name=name, role="originator", email=email))
