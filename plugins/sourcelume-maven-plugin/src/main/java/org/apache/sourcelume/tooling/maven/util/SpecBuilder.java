@@ -195,10 +195,11 @@ public class SpecBuilder {
             record.setLicense(SpdxLicenseMapper.toSpdxIri(license));
         } else if (project != null && project.getLicenses() != null && !project.getLicenses().isEmpty()) {
             License pomLicense = project.getLicenses().get(0);
-            String candidate = pomLicense.getUrl() != null && !pomLicense.getUrl().isBlank()
-                ? pomLicense.getUrl()
-                : pomLicense.getName();
-            record.setLicense(SpdxLicenseMapper.toSpdxIri(candidate));
+            String resolved = SpdxLicenseMapper.toSpdxIri(pomLicense.getUrl());
+            if (resolved == null) {
+                resolved = SpdxLicenseMapper.toSpdxIri(pomLicense.getName());
+            }
+            record.setLicense(resolved);
         }
 
         // License qualifiers

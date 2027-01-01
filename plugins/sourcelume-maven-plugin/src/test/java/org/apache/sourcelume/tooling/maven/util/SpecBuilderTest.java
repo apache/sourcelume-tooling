@@ -132,6 +132,40 @@ class SpecBuilderTest {
     }
 
     @Test
+    void shouldFallBackToLicenseNameWhenPomLicenseUrlIsUnrecognized() {
+        MavenProject project = new MavenProject();
+        project.setGroupId("com.example");
+        project.setArtifactId("local-license-app");
+        project.setVersion("1.0.0");
+        License pom = new License();
+        pom.setName("MIT License");
+        pom.setUrl("file:///LICENSE");
+        project.setLicenses(List.of(pom));
+
+        ProvenanceRecord record = new SpecBuilder().withProject(project).build();
+
+        assertThat(record.getLicense()).isEqualTo("https://spdx.org/licenses/MIT.html");
+        assertThat(record.getLicenseCategory()).isEqualTo("open-source");
+    }
+
+    @Test
+    void shouldLeaveLicenseNullWhenNeitherPomUrlNorNameResolves() {
+        MavenProject project = new MavenProject();
+        project.setGroupId("com.example");
+        project.setArtifactId("unknown-license-app");
+        project.setVersion("1.0.0");
+        License pom = new License();
+        pom.setName("Proprietary");
+        pom.setUrl("LICENSE.txt");
+        project.setLicenses(List.of(pom));
+
+        ProvenanceRecord record = new SpecBuilder().withProject(project).build();
+
+        assertThat(record.getLicense()).isNull();
+        assertThat(record.getLicenseCategory()).isNull();
+    }
+
+    @Test
     void shouldHonorExplicitOverrides() {
         MavenProject project = new MavenProject();
         project.setGroupId("com.example");
