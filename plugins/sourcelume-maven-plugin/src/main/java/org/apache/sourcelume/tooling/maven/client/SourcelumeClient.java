@@ -57,7 +57,10 @@ public class SourcelumeClient {
             return "http://localhost:8082";
         }
         String trimmed = url.trim();
-        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
     }
 
     public String getRegistryUrl() {
