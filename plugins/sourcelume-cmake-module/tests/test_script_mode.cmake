@@ -49,10 +49,14 @@ execute_process(
         -DSOURCELUME_CUSTODY_ACTION=ci_script_build
         -P "${MODULE_FILE}"
     RESULT_VARIABLE _RES_GEN
+    ERROR_VARIABLE _GEN_ERR
 )
 
 if(NOT _RES_GEN EQUAL 0)
     message(FATAL_ERROR "Script mode generation failed with exit code: ${_RES_GEN}")
+endif()
+if(_GEN_ERR MATCHES "CMP0174")
+    message(FATAL_ERROR "Unexpected CMP0174 warning in script mode:\n${_GEN_ERR}")
 endif()
 
 if(NOT EXISTS "${OUT_FILE}")

@@ -862,9 +862,7 @@ function(sourcelume_enable)
     if(SL_DRY_RUN)
         string(APPEND _SL_RUN_ARGS "\n    DRY_RUN")
     endif()
-    if(NOT "${SL_FAIL_ON_ERROR}" STREQUAL "")
-        string(APPEND _SL_RUN_ARGS "\n    FAIL_ON_ERROR \"${SL_FAIL_ON_ERROR}\"")
-    endif()
+    _sourcelume_append_arg(_SL_RUN_ARGS FAIL_ON_ERROR "${SL_FAIL_ON_ERROR}")
     set(_SL_PUBLISH_ARGS "${_SL_RUN_ARGS}")
     if(SL_ALLOW_CONFLICT)
         string(APPEND _SL_PUBLISH_ARGS "\n    ALLOW_CONFLICT")
@@ -1007,60 +1005,77 @@ endmacro()
 # Direct Script Execution Mode (cmake -DSOURCELUME_ACTION=... -P Sourcelume.cmake)
 # -----------------------------------------------------------------------------
 if(DEFINED SOURCELUME_ACTION)
+    set(_script_args)
     if(SOURCELUME_ACTION STREQUAL "generate")
-        sourcelume_generate(
-            PROJECT_NAME "${SOURCELUME_PROJECT_NAME}"
-            VERSION "${SOURCELUME_VERSION}"
-            OUTPUT_FILE "${SOURCELUME_OUTPUT_FILE}"
-            RECORD_ID "${SOURCELUME_RECORD_ID}"
-            DATASET_IDENTIFIER "${SOURCELUME_DATASET_IDENTIFIER}"
-            DATASET_NAME "${SOURCELUME_DATASET_NAME}"
-            LICENSE "${SOURCELUME_LICENSE}"
-            LICENSE_CATEGORY "${SOURCELUME_LICENSE_CATEGORY}"
-            LICENSE_NOTE "${SOURCELUME_LICENSE_NOTE}"
-            LICENSE_SCOPE "${SOURCELUME_LICENSE_SCOPE}"
-            ORIGIN "${SOURCELUME_ORIGIN}"
-            CREATOR_NAME "${SOURCELUME_CREATOR_NAME}"
-            CREATOR_TYPE "${SOURCELUME_CREATOR_TYPE}"
-            CREATOR_ROLE "${SOURCELUME_CREATOR_ROLE}"
-            CUSTODY_AGENT "${SOURCELUME_CUSTODY_AGENT}"
-            CUSTODY_ACTION "${SOURCELUME_CUSTODY_ACTION}"
+        foreach(_pair IN ITEMS
+            "PROJECT_NAME:SOURCELUME_PROJECT_NAME"
+            "VERSION:SOURCELUME_VERSION"
+            "OUTPUT_FILE:SOURCELUME_OUTPUT_FILE"
+            "RECORD_ID:SOURCELUME_RECORD_ID"
+            "DATASET_IDENTIFIER:SOURCELUME_DATASET_IDENTIFIER"
+            "DATASET_NAME:SOURCELUME_DATASET_NAME"
+            "LICENSE:SOURCELUME_LICENSE"
+            "LICENSE_CATEGORY:SOURCELUME_LICENSE_CATEGORY"
+            "LICENSE_NOTE:SOURCELUME_LICENSE_NOTE"
+            "LICENSE_SCOPE:SOURCELUME_LICENSE_SCOPE"
+            "ORIGIN:SOURCELUME_ORIGIN"
+            "CREATOR_NAME:SOURCELUME_CREATOR_NAME"
+            "CREATOR_TYPE:SOURCELUME_CREATOR_TYPE"
+            "CREATOR_ROLE:SOURCELUME_CREATOR_ROLE"
+            "CUSTODY_AGENT:SOURCELUME_CUSTODY_AGENT"
+            "CUSTODY_ACTION:SOURCELUME_CUSTODY_ACTION"
         )
+            string(REPLACE ":" ";" _parts "${_pair}")
+            list(GET _parts 0 _key)
+            list(GET _parts 1 _var)
+            if(DEFINED ${_var} AND NOT "${${_var}}" STREQUAL "")
+                list(APPEND _script_args "${_key}" "${${_var}}")
+            endif()
+        endforeach()
+        sourcelume_generate(${_script_args})
     elseif(SOURCELUME_ACTION STREQUAL "validate")
-        set(_validate_args)
-        if(SOURCELUME_DRY_RUN)
-            list(APPEND _validate_args DRY_RUN)
-        endif()
-        if(DEFINED SOURCELUME_FAIL_ON_ERROR AND NOT "${SOURCELUME_FAIL_ON_ERROR}" STREQUAL "")
-            list(APPEND _validate_args FAIL_ON_ERROR "${SOURCELUME_FAIL_ON_ERROR}")
-        endif()
-        sourcelume_validate(
-            REGISTRY_URL "${SOURCELUME_REGISTRY_URL}"
-            RECORD_FILE "${SOURCELUME_RECORD_FILE}"
-            USERNAME "${SOURCELUME_USERNAME}"
-            PASSWORD "${SOURCELUME_PASSWORD}"
-            TOKEN "${SOURCELUME_TOKEN}"
-            ${_validate_args}
+        foreach(_pair IN ITEMS
+            "REGISTRY_URL:SOURCELUME_REGISTRY_URL"
+            "RECORD_FILE:SOURCELUME_RECORD_FILE"
+            "USERNAME:SOURCELUME_USERNAME"
+            "PASSWORD:SOURCELUME_PASSWORD"
+            "TOKEN:SOURCELUME_TOKEN"
+            "FAIL_ON_ERROR:SOURCELUME_FAIL_ON_ERROR"
         )
-    elseif(SOURCELUME_ACTION STREQUAL "publish")
-        set(_publish_args)
+            string(REPLACE ":" ";" _parts "${_pair}")
+            list(GET _parts 0 _key)
+            list(GET _parts 1 _var)
+            if(DEFINED ${_var} AND NOT "${${_var}}" STREQUAL "")
+                list(APPEND _script_args "${_key}" "${${_var}}")
+            endif()
+        endforeach()
         if(SOURCELUME_DRY_RUN)
-            list(APPEND _publish_args DRY_RUN)
+            list(APPEND _script_args DRY_RUN)
+        endif()
+        sourcelume_validate(${_script_args})
+    elseif(SOURCELUME_ACTION STREQUAL "publish")
+        foreach(_pair IN ITEMS
+            "REGISTRY_URL:SOURCELUME_REGISTRY_URL"
+            "RECORD_FILE:SOURCELUME_RECORD_FILE"
+            "USERNAME:SOURCELUME_USERNAME"
+            "PASSWORD:SOURCELUME_PASSWORD"
+            "TOKEN:SOURCELUME_TOKEN"
+            "FAIL_ON_ERROR:SOURCELUME_FAIL_ON_ERROR"
+        )
+            string(REPLACE ":" ";" _parts "${_pair}")
+            list(GET _parts 0 _key)
+            list(GET _parts 1 _var)
+            if(DEFINED ${_var} AND NOT "${${_var}}" STREQUAL "")
+                list(APPEND _script_args "${_key}" "${${_var}}")
+            endif()
+        endforeach()
+        if(SOURCELUME_DRY_RUN)
+            list(APPEND _script_args DRY_RUN)
         endif()
         if(SOURCELUME_ALLOW_CONFLICT)
-            list(APPEND _publish_args ALLOW_CONFLICT)
+            list(APPEND _script_args ALLOW_CONFLICT)
         endif()
-        if(DEFINED SOURCELUME_FAIL_ON_ERROR AND NOT "${SOURCELUME_FAIL_ON_ERROR}" STREQUAL "")
-            list(APPEND _publish_args FAIL_ON_ERROR "${SOURCELUME_FAIL_ON_ERROR}")
-        endif()
-        sourcelume_publish(
-            REGISTRY_URL "${SOURCELUME_REGISTRY_URL}"
-            RECORD_FILE "${SOURCELUME_RECORD_FILE}"
-            USERNAME "${SOURCELUME_USERNAME}"
-            PASSWORD "${SOURCELUME_PASSWORD}"
-            TOKEN "${SOURCELUME_TOKEN}"
-            ${_publish_args}
-        )
+        sourcelume_publish(${_script_args})
     else()
         message(FATAL_ERROR "[Sourcelume] Unknown SOURCELUME_ACTION: '${SOURCELUME_ACTION}'. Expected generate, validate, or publish.")
     endif()
