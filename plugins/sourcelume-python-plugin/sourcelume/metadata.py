@@ -155,14 +155,17 @@ class MetadataExtractor:
                 org_type = "schema:Organization" if "foundation" in name.lower() or "group" in name.lower() or "team" in name.lower() else "schema:Person"
                 creators.append(Creator(type=org_type, name=name, role="originator", email=email))
             elif isinstance(author, str):
-                if "<" in author and ">" in author:
-                    name_part = author.split("<")[0].strip()
-                    email_part = author.split("<")[1].split(">")[0].strip()
+                stripped = author.strip()
+                lt = stripped.find("<")
+                gt = stripped.find(">", lt + 1) if lt != -1 else -1
+                if lt != -1 and gt != -1:
+                    name_part = stripped[:lt].strip()
+                    email_part = stripped[lt + 1:gt].strip() or None
                     org_type = "schema:Organization" if "foundation" in name_part.lower() or "group" in name_part.lower() or "team" in name_part.lower() else "schema:Person"
                     creators.append(Creator(type=org_type, name=name_part, role="originator", email=email_part))
                 else:
-                    org_type = "schema:Organization" if "foundation" in author.lower() or "group" in author.lower() or "team" in author.lower() else "schema:Person"
-                    creators.append(Creator(type=org_type, name=author, role="originator"))
+                    org_type = "schema:Organization" if "foundation" in stripped.lower() or "group" in stripped.lower() or "team" in stripped.lower() else "schema:Person"
+                    creators.append(Creator(type=org_type, name=stripped, role="originator"))
             else:
                 creators.append(Creator(name=str(author), role="originator"))
 
